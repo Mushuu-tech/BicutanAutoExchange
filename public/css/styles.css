@@ -3121,6 +3121,357 @@ button {
   color: #451a03;
 }
 
+/* ==========================================================================
+   Mobile Sticky Quick-Book Bar (Shows on Mobile When Services Selected)
+   ========================================================================== */
+.mobile-sticky-book {
+  display: none;
+}
+
+/* ==========================================================================
+   Comprehensive Mobile & Tablet Polish (360px – 920px)
+   ========================================================================== */
+@media (max-width: 920px) {
+  .nav-links {
+    max-height: calc(100dvh - 74px);
+    overflow-y: auto;
+    padding: 18px 20px 26px;
+    gap: 10px;
+    align-items: stretch;
+  }
+
+  .nav-links > li > a {
+    padding: 10px 6px;
+    font-size: 1rem;
+    justify-content: space-between;
+  }
+
+  .nav-dropdown-menu {
+    padding: 6px;
+    margin-top: 4px;
+  }
+
+  .nav-dropdown-menu a {
+    padding: 10px 12px;
+  }
+}
+
+@media (max-width: 768px) {
+  .container {
+    padding: 0 16px;
+  }
+
+  /* Prevent iOS Safari input auto-zoom */
+  .form-input,
+  .form-select,
+  .form-textarea {
+    font-size: 16px;
+  }
+
+  /* Sticky mobile bottom cart bar */
+  .mobile-sticky-book {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    z-index: 950;
+    background: rgba(18, 18, 25, 0.96);
+    border: 1px solid var(--crimson-bright);
+    border-radius: 16px;
+    padding: 12px 14px;
+    box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55);
+    backdrop-filter: blur(14px);
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  [data-theme="light"] .mobile-sticky-book {
+    background: rgba(255, 255, 255, 0.96);
+    box-shadow: 0 14px 36px rgba(15, 23, 42, 0.16);
+  }
+
+  .mobile-sticky-book.visible {
+    display: flex;
+  }
+
+  body.has-sticky-bar {
+    padding-bottom: 84px;
+  }
+
+  /* Hero Mobile Polish */
+  .hero {
+    min-height: auto;
+    padding: 96px 0 48px;
+  }
+
+  .hero h1 {
+    font-size: clamp(2.4rem, 10vw, 3.2rem);
+    margin-bottom: 14px;
+  }
+
+  .hero-lead {
+    font-size: 0.94rem;
+    margin-bottom: 22px;
+  }
+
+  .status-pill {
+    font-size: 0.74rem;
+    padding: 6px 12px;
+    margin-bottom: 16px;
+    line-height: 1.35;
+  }
+
+  .hero-ctas {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    margin-bottom: 26px;
+  }
+
+  .hero-ctas .btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .hero-stats {
+    gap: 10px;
+    padding-top: 20px;
+  }
+
+  .hero-stat {
+    padding: 12px;
+  }
+
+  .hero-stat-val {
+    font-size: 1.35rem;
+  }
+
+  .hero-quick-card {
+    padding: 20px 16px;
+    border-radius: var(--radius-lg);
+  }
+
+  .hero-quick-head {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .hero-rate-row {
+    padding: 10px 12px;
+  }
+
+  /* Sections & Headers */
+  .section {
+    padding: 52px 0;
+  }
+
+  .section-header {
+    margin-bottom: 24px;
+  }
+
+  .section-title {
+    font-size: clamp(1.85rem, 7.5vw, 2.4rem);
+  }
+
+  /* Vehicle Size Selector: clean 2-col grid with full-width Vans (7th item) */
+  .vehicle-selector-wrap {
+    padding: 16px 14px;
+  }
+
+  .vehicle-examples-pill {
+    font-size: 0.76rem;
+    padding: 6px 12px;
+    border-radius: 10px;
+    width: 100%;
+  }
+
+  .vehicle-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .vehicle-tabs .vehicle-tab:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+
+  .vehicle-tab {
+    padding: 11px 12px;
+  }
+
+  /* Detailing, Standards, About & Booking */
+  .standards-grid {
+    gap: 12px;
+  }
+
+  .standard-card {
+    padding: 18px 16px;
+  }
+
+  .about-feature-card {
+    padding: 24px 18px;
+  }
+
+  .booking-form-card,
+  .summary-card {
+    padding: 20px 16px;
+  }
+
+  /* Before & After + Bay Gallery: full-width photo on row 1, arrows cleanly below on row 2! */
+  .ba-carousel-wrap {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+
+  .ba-carousel-wrap > .ba-grid,
+  .ba-carousel-wrap > .shop-gallery-grid {
+    grid-column: 1 / -1;
+    order: 1;
+  }
+
+  .ba-carousel-wrap > .ba-nav-arrow.prev {
+    order: 2;
+    justify-self: end;
+    width: 44px;
+    height: 44px;
+  }
+
+  .ba-carousel-wrap > .ba-nav-arrow.next {
+    order: 3;
+    justify-self: start;
+    width: 44px;
+    height: 44px;
+  }
+
+  .ba-caption {
+    padding: 14px 16px;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .gallery-filter-bar {
+    gap: 8px;
+  }
+
+  .gallery-filter-btn {
+    padding: 8px 13px;
+    font-size: 0.78rem;
+  }
+
+  /* Modals & Toasts */
+  .modal-backdrop {
+    padding: 12px;
+  }
+
+  .modal-dialog {
+    padding: 22px 16px;
+    max-height: 92dvh;
+  }
+
+  .toast {
+    left: 14px;
+    right: 14px;
+    bottom: 18px;
+    text-align: center;
+  }
+
+  body.has-sticky-bar .toast {
+    bottom: 84px;
+  }
+
+  /* Footer */
+  .footer-top,
+  .footer-bottom {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 14px;
+  }
+}
+
+@media (max-width: 520px) {
+  .navbar-inner {
+    height: 64px;
+    gap: 8px;
+  }
+
+  .nav-links {
+    top: 64px;
+  }
+
+  .brand-mark {
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+  }
+
+  .brand-name {
+    font-size: 1rem;
+  }
+
+  .brand-sub {
+    font-size: 0.58rem;
+    letter-spacing: 0.12em;
+  }
+
+  .nav-actions {
+    gap: 6px;
+  }
+
+  .cart-pill {
+    padding: 6px 10px;
+    gap: 6px;
+  }
+
+  .theme-toggle-btn,
+  .mobile-toggle {
+    width: 36px;
+    height: 36px;
+  }
+
+  .labor-item {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .labor-item > div:last-child {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-top: 10px;
+    border-top: 1px solid var(--border-subtle);
+  }
+
+  .moto-actions {
+    grid-template-columns: 1fr;
+  }
+
+  .tracker-row {
+    flex-direction: column;
+  }
+
+  .tracker-row .btn {
+    width: 100%;
+  }
+
+  .faq-question {
+    padding: 15px 16px;
+    font-size: 0.9rem;
+  }
+
+  .faq-answer {
+    padding: 0 16px 15px;
+    font-size: 0.86rem;
+  }
+
+  .qr-canvas-box canvas,
+  .qr-fullscreen-card .qr-canvas-box canvas {
+    width: 210px !important;
+    height: 210px !important;
+  }
+}
+
 /* Print Receipt & QR Standee Styles */
 @media print {
   body * {

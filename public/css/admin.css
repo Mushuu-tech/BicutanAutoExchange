@@ -654,5 +654,126 @@
 @media (max-width: 600px) {
   .kpi-grid-5 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .kpi-grid-5 .kpi-card:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+
+  .admin-login-card {
+    padding: 26px 18px;
+    border-radius: var(--radius-lg);
+  }
+
+  .admin-topbar {
+    padding: 12px 14px;
+    gap: 10px;
+  }
+
+  #topbarTitle {
+    font-size: 1.35rem !important;
+  }
+
+  .admin-topbar-actions {
+    width: 100%;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .admin-topbar-actions #storageModeBadge {
+    display: none;
+  }
+
+  .admin-content {
+    padding: 16px 12px 36px;
+  }
+
+  .dashboard-panel {
+    padding: 16px 14px;
+    border-radius: var(--radius-md);
+  }
+
+  .dashboard-panel-head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .filters-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .filters-bar .form-input,
+  .filters-bar .form-select,
+  .filters-bar .btn {
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  .admin-table {
+    min-width: 640px;
+  }
+
+  .price-editor-banner {
+    padding: 16px 14px;
+  }
+
+  #ownerPriceActions {
+    width: 100%;
+  }
+
+  #ownerPriceActions .btn {
+    flex: 1;
+    justify-content: center;
+  }
+
+  .walkin-svc-chip {
+    padding: 10px 12px;
+    font-size: 0.82rem;
+  }
+
+  #submitWalkinBtn {
+    width: 100%;
+  }
+
+  .btz-edit-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .admin-gallery-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .qr-standee-card {
+    padding: 20px 14px;
+  }
+
+  .qr-fullscreen-card {
+    padding: 24px 18px;
+  }
+}
+
+/* Sidebar mobile close button */
+.sidebar-close-btn {
+  display: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-primary);
+  font-size: 1.25rem;
+  align-items: center;
+  justify-content: center;
+  margin-left: auto;
+}
+
+@media (max-width: 960px) {
+  .sidebar-close-btn {
+    display: inline-flex;
+  }
+  .sidebar-link {
+    padding: 13px 14px;
+    font-size: 0.94rem;
   }
 }

@@ -1450,6 +1450,7 @@
     });
 
     document.getElementById("openSidebarBtn").addEventListener("click", openMobileSidebar);
+    document.getElementById("closeSidebarBtn")?.addEventListener("click", closeMobileSidebar);
     document.getElementById("sidebarBackdrop").addEventListener("click", closeMobileSidebar);
     document.getElementById("logoutBtn").addEventListener("click", logout);
     document.getElementById("refreshBtn").addEventListener("click", async () => {

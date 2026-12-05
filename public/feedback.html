@@ -89,8 +89,12 @@
     .star-label {
       font-weight: 700;
       font-size: 0.95rem;
-      color: #fde68a;
+      color: var(--amber);
       min-height: 22px;
+    }
+
+    html[data-theme="light"] .star-label {
+      color: #b45309;
     }
 
     .service-group-title {
@@ -120,8 +124,8 @@
     }
 
     .service-chip:hover {
-      border-color: rgba(255, 255, 255, 0.35);
-      color: #fff;
+      border-color: var(--crimson-bright);
+      color: var(--text-primary);
     }
 
     .service-chip.selected {
@@ -156,14 +160,38 @@
       margin: 0 auto 16px;
     }
 
-    @media (max-width: 480px) {
+    @media (max-width: 520px) {
+      .feedback-page {
+        padding: 64px 12px 48px;
+      }
+
+      .feedback-brand {
+        margin-bottom: 12px;
+      }
+
+      .star-buttons {
+        gap: 6px;
+      }
+
       .star-btn {
         width: 46px;
         height: 46px;
-        font-size: 1.75rem;
+        font-size: 1.7rem;
+        border-radius: 12px;
       }
+
       .feedback-card {
-        padding: 22px 16px;
+        padding: 20px 15px;
+        border-radius: var(--radius-lg);
+      }
+
+      .service-chip {
+        padding: 8px 12px;
+        font-size: 0.8rem;
+      }
+
+      .thankyou-state .btn {
+        width: 100%;
       }
     }
   </style>
@@ -212,7 +240,7 @@
 
           <!-- Step 2: Services Availed -->
           <div style="margin-bottom: 22px;">
-            <label class="form-label" style="display: block; font-size: 0.92rem; color: #fff;">
+            <label class="form-label" style="display: block; font-size: 0.92rem; color: var(--text-primary);">
               2. Which services did you avail? (Select all that apply) *
             </label>
             <div id="serviceChipsContainer"></div>

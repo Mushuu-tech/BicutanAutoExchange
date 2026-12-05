@@ -928,6 +928,15 @@
       ? "Vehicle: Motorcycle / Big Bike • 1 vehicle per booking"
       : `Vehicle: ${vehicle.name} (${vehicle.code}) • 1 vehicle per booking`;
 
+    const stickyBar = document.getElementById("mobileStickyBook");
+    if (stickyBar) {
+      const showBar = count > 0;
+      stickyBar.classList.toggle("visible", showBar);
+      document.body.classList.toggle("has-sticky-bar", showBar);
+      document.getElementById("mobileStickyCount").textContent = `${count} ${count === 1 ? "service" : "services"} selected`;
+      document.getElementById("mobileStickyTotal").textContent = formatPeso(total);
+    }
+
     const itemsWrap = document.getElementById("summaryItems");
     if (!count) {
       itemsWrap.innerHTML = `
