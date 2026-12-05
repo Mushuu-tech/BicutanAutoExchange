@@ -21,6 +21,7 @@
       "panel-buffing": 0
     },
     selectedTimeSlot: CONFIG.hours.slots[2] || "09:30 AM",
+    serviceLocation: "In-Shop",
     apiAvailable: false,
     lanFeedbackUrl: null,
     adminUnlocked: false,
@@ -993,24 +994,35 @@
     state.lastConfirmedBooking = booking;
     document.getElementById("receiptCode").textContent = booking.refCode;
 
+    const isHome = booking.serviceLocation === "Home Service";
     const servicesHtml = (booking.services || []).length
       ? booking.services
           .map(
             (s) =>
-              `<div style="display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px solid rgba(255,255,255,0.08);">
-                <span>${escapeHtml(s.name)} <small style="color:#94a3b8;">(${escapeHtml(s.detail || s.category || "")})</small></span>
+              `<div style="display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px solid var(--border-subtle);">
+                <span>${escapeHtml(s.name)} <small style="color:var(--text-muted);">(${escapeHtml(s.detail || s.category || "")})</small></span>
                 <strong>${formatPeso(s.price)}</strong>
               </div>`
           )
           .join("")
-      : `<div style="color:#94a3b8;">General Bay Reservation (Services to be confirmed on-site)</div>`;
+      : `<div style="color:var(--text-muted);">${isHome ? "General Home Service Assessment (Services to be confirmed on-site)" : "General Bay Reservation (Services to be confirmed on-site)"}</div>`;
 
     document.getElementById("receiptBody").innerHTML = `
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:14px; background:var(--bg-secondary); padding:14px; border-radius:10px;">
-        <div><small style="color:#94a3b8;">Customer</small><br/><strong>${escapeHtml(booking.customerName)}</strong></div>
-        <div><small style="color:#94a3b8;">Mobile</small><br/><strong>${escapeHtml(booking.customerPhone)}</strong></div>
-        <div><small style="color:#94a3b8;">Schedule</small><br/><strong>${escapeHtml(booking.date)} @ ${escapeHtml(booking.timeSlot)}</strong></div>
-        <div><small style="color:#94a3b8;">Vehicle</small><br/><strong>${escapeHtml(booking.vehicleSizeLabel)}${booking.vehicleModel ? " • " + escapeHtml(booking.vehicleModel) : ""}</strong></div>
+        <div><small style="color:var(--text-muted);">Customer</small><br/><strong>${escapeHtml(booking.customerName)}</strong></div>
+        <div><small style="color:var(--text-muted);">Mobile</small><br/><strong>${escapeHtml(booking.customerPhone)}</strong></div>
+        <div><small style="color:var(--text-muted);">Schedule</small><br/><strong>${escapeHtml(booking.date)} @ ${escapeHtml(booking.timeSlot)}</strong></div>
+        <div><small style="color:var(--text-muted);">Vehicle</small><br/><strong>${escapeHtml(booking.vehicleSizeLabel)}${booking.vehicleModel ? " • " + escapeHtml(booking.vehicleModel) : ""}</strong></div>
+        <div style="grid-column:1 / -1;">
+          <small style="color:var(--text-muted);">Service Location</small><br/>
+          ${
+            isHome
+              ? `<span class="home-service-badge" style="margin-top:4px;">Home Service</span>
+                 <div style="font-size:0.86rem; font-weight:600; margin-top:4px;">${escapeHtml(booking.serviceAddress || "")}</div>
+                 ${booking.serviceLandmark ? `<div style="font-size:0.78rem; color:var(--text-muted); margin-top:2px;">Landmark: ${escapeHtml(booking.serviceLandmark)}</div>` : ""}`
+              : `<strong>In-Shop Bay — SM City Bicutan Bldg. A</strong>`
+          }
+        </div>
       </div>
       <div style="margin-bottom:12px;">
         <div style="font-weight:700; margin-bottom:6px;">Selected Services</div>
@@ -1020,23 +1032,32 @@
         <strong>Estimated Total</strong>
         <strong style="color:#e11d48; font-size:1.5rem; font-family:var(--font-display); font-style:italic;">${formatPeso(booking.estimatedTotal)}</strong>
       </div>
+      ${
+        isHome
+          ? `<div style="margin-top:8px; font-size:0.78rem; color:var(--text-muted);">Note: Location-based transport fee (if applicable) will be confirmed upon booking. Water source &amp; electrical outlet required on-site.</div>`
+          : ""
+      }
       ${booking.notes ? `<div style="margin-top:10px; font-size:0.84rem; color: var(--text-secondary);"><strong>Notes:</strong> ${escapeHtml(booking.notes)}</div>` : ""}
     `;
     openModal("receiptModal");
   }
 
   function buildShareableBookingText(b) {
+    const isHome = b.serviceLocation === "Home Service";
     const svcLines = (b.services || []).map((s) => `• ${s.name} - ${formatPeso(s.price)}`).join("\n") || "• General Service Assessment";
     return [
       `🚗 BICUTAN AUTO EXCHANGE — BOOKING CONFIRMATION`,
       `Ref Code: ${b.refCode}`,
+      `Service Mode: ${isHome ? "Home Service" : "In-Shop Bay (SM City Bicutan Bldg. A)"}`,
+      isHome && b.serviceAddress ? `Home Address: ${b.serviceAddress}` : "",
+      isHome && b.serviceLandmark ? `Landmark: ${b.serviceLandmark}` : "",
       `Name: ${b.customerName}`,
       `Mobile: ${b.customerPhone}`,
       `Vehicle: ${b.vehicleSizeLabel}${b.vehicleModel ? ` (${b.vehicleModel})` : ""}`,
       `Schedule: ${b.date} at ${b.timeSlot}`,
-      `Visit Type: ${b.visitType || "Wait at Lounge"}`,
+      !isHome ? `Visit Type: ${b.visitType || "Wait at Lounge"}` : "",
       `Services:\n${svcLines}`,
-      `Estimated Total: ${formatPeso(b.estimatedTotal)}`,
+      `Estimated Total: ${formatPeso(b.estimatedTotal)}${isHome ? " (+ transport fee depending on location)" : ""}`,
       b.notes ? `Notes: ${b.notes}` : ""
     ]
       .filter(Boolean)
@@ -1532,6 +1553,48 @@
       showToast("Estimate cleared");
     });
 
+    // Service Location Mode Toggle (In-Shop vs Home Service)
+    function setServiceLocationMode(mode) {
+      const next = mode === "Home Service" ? "Home Service" : "In-Shop";
+      state.serviceLocation = next;
+      const hidden = document.getElementById("serviceLocationInput");
+      if (hidden) hidden.value = next;
+
+      document.querySelectorAll("#serviceModeToggle [data-service-mode]").forEach((btn) => {
+        const isActive = btn.dataset.serviceMode === next;
+        btn.classList.toggle("active", isActive);
+        btn.setAttribute("aria-checked", String(isActive));
+      });
+
+      const isHome = next === "Home Service";
+      const homeFields = document.getElementById("homeServiceFields");
+      const visitGroup = document.getElementById("visitTypeGroup");
+      const payNote = document.getElementById("summaryPaymentNote");
+      const submitNote = document.getElementById("bookingSubmitNote");
+
+      if (homeFields) homeFields.style.display = isHome ? "block" : "none";
+      if (visitGroup) visitGroup.style.display = isHome ? "none" : "flex";
+      if (payNote) {
+        payNote.textContent = isHome
+          ? "Transport fee depends on location (confirmed upon booking)"
+          : "Pay at the shop after inspection";
+      }
+      if (submitNote) {
+        submitNote.textContent = isHome
+          ? "No online prepayment required. Our team will confirm your Home Service schedule and any location-based transport fee via SMS or call."
+          : "No online prepayment required. Detailing prices may adjust upon on-site inspection. We'll ping you via SMS once your vehicle is ready for pickup.";
+      }
+    }
+
+    const serviceModeToggle = document.getElementById("serviceModeToggle");
+    if (serviceModeToggle) {
+      serviceModeToggle.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-service-mode]");
+        if (!btn) return;
+        setServiceLocationMode(btn.dataset.serviceMode);
+      });
+    }
+
     // Time slot buttons
     document.getElementById("timeSlotsGrid").addEventListener("click", (e) => {
       const btn = e.target.closest("[data-slot]");
@@ -1550,11 +1613,20 @@
       const vehicleSelect = document.getElementById("bookingVehicleSize");
       const vehicleSizeLabel = vehicleSelect.options[vehicleSelect.selectedIndex]?.text || getActiveVehicle().name;
       const vehicleModel = document.getElementById("vehicleModel").value.trim();
-      const visitType = document.getElementById("visitType").value;
+      const serviceLocation = state.serviceLocation === "Home Service" ? "Home Service" : "In-Shop";
+      const serviceAddress = serviceLocation === "Home Service" ? (document.getElementById("serviceAddress")?.value.trim() || "") : "";
+      const serviceLandmark = serviceLocation === "Home Service" ? (document.getElementById("serviceLandmark")?.value.trim() || "") : "";
+      const visitType = serviceLocation === "Home Service" ? "Home Service Dispatch" : document.getElementById("visitType").value;
       const notes = document.getElementById("bookingNotes").value.trim();
 
       if (!name || !phone || !date) {
         showToast("Please fill in your Name, Mobile Number, and Preferred Date.");
+        return;
+      }
+
+      if (serviceLocation === "Home Service" && !serviceAddress) {
+        showToast("Please enter your complete Home Service address.");
+        document.getElementById("serviceAddress")?.focus();
         return;
       }
 
@@ -1571,6 +1643,9 @@
         vehicleModel,
         date,
         timeSlot,
+        serviceLocation,
+        serviceAddress,
+        serviceLandmark,
         visitType,
         notes,
         services: state.cart.map((c) => ({
@@ -1598,6 +1673,7 @@
       document.getElementById("bookingForm").reset();
       document.getElementById("bookingDate").value = todayIsoDate();
       document.getElementById("bookingVehicleSize").value = state.vehicleSizeId;
+      setServiceLocationMode("In-Shop");
 
       renderTimeSlots();
       renderAllDynamicSections();
@@ -1621,9 +1697,12 @@
         .map(
           (b) => `
           <div class="tracker-result">
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
               <strong>${escapeHtml(b.refCode)}</strong>
-              <span class="status-badge ${getStatusClass(b.status)}">${escapeHtml(b.status)}</span>
+              <div style="display:flex; align-items:center; gap:6px;">
+                ${b.serviceLocation === "Home Service" ? `<span class="home-service-badge">Home Service</span>` : ""}
+                <span class="status-badge ${getStatusClass(b.status)}">${escapeHtml(b.status)}</span>
+              </div>
             </div>
             <div style="color:var(--text-muted); margin-top:4px;">
               ${escapeHtml(b.customerName)} • ${escapeHtml(b.date)} @ ${escapeHtml(b.timeSlot)}
@@ -1631,6 +1710,11 @@
             <div style="margin-top:4px;">
               ${escapeHtml(b.vehicleSizeLabel)} • <strong>${formatPeso(b.estimatedTotal)}</strong>
             </div>
+            ${
+              b.serviceLocation === "Home Service" && b.serviceAddress
+                ? `<div style="font-size:0.76rem; color:var(--text-muted); margin-top:4px;">Address: ${escapeHtml(b.serviceAddress)}</div>`
+                : ""
+            }
           </div>`
         )
         .join("");

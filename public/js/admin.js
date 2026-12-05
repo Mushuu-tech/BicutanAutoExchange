@@ -597,10 +597,12 @@
             <td>
               <strong style="color: var(--tone-rose);">${escapeHtml(b.refCode)}</strong>
               <div style="font-size:0.76rem; color:var(--text-muted);">${escapeHtml(b.date)} • ${escapeHtml(b.timeSlot)}</div>
+              ${b.serviceLocation === "Home Service" ? `<span class="home-service-badge" style="margin-top:4px;">Home Service</span>` : ""}
             </td>
             <td>
               <strong>${escapeHtml(b.customerName)}</strong>
               <div style="font-size:0.76rem; color: var(--text-secondary);">${escapeHtml(b.vehicleSizeLabel)}${b.vehicleModel ? " • " + escapeHtml(b.vehicleModel) : ""}</div>
+              ${b.serviceLocation === "Home Service" && b.serviceAddress ? `<div style="font-size:0.74rem; color:var(--tone-blue); margin-top:3px;">Address: ${escapeHtml(b.serviceAddress)}</div>` : ""}
             </td>
             <td>
               <div class="price-cell-admin">
@@ -652,12 +654,15 @@
     const search = (document.getElementById("bookingSearch").value || "").trim().toLowerCase();
     const dateVal = document.getElementById("bookingDateFilter").value;
     const statusVal = document.getElementById("bookingStatusFilter").value;
+    const locationVal = document.getElementById("bookingLocationFilter")?.value || "all";
 
     return state.bookings.filter((b) => {
       if (statusVal !== "all" && b.status !== statusVal) return false;
+      const bLoc = b.serviceLocation === "Home Service" ? "Home Service" : "In-Shop";
+      if (locationVal !== "all" && bLoc !== locationVal) return false;
       if (dateVal && b.date !== dateVal) return false;
       if (!search) return true;
-      const hay = `${b.refCode} ${b.customerName} ${b.customerPhone} ${b.vehicleModel} ${b.vehicleSizeLabel}`.toLowerCase();
+      const hay = `${b.refCode} ${b.customerName} ${b.customerPhone} ${b.vehicleModel} ${b.vehicleSizeLabel} ${b.serviceAddress || ""} ${bLoc}`.toLowerCase();
       return hay.includes(search);
     });
   }
@@ -674,6 +679,7 @@
 
     tbody.innerHTML = filtered
       .map((b) => {
+        const isHome = b.serviceLocation === "Home Service";
         const servicesText =
           (b.services || []).map((s) => escapeHtml(s.name)).join(", ") || "General Assessment";
         return `
@@ -682,20 +688,22 @@
               <strong style="color: var(--tone-rose);">${escapeHtml(b.refCode)}</strong>
               <div style="font-size:0.78rem; color:var(--text-muted);">${escapeHtml(b.date)} • ${escapeHtml(b.timeSlot)}</div>
               <div style="font-size:0.72rem; color:var(--text-muted);">${escapeHtml(b.visitType || "")}</div>
+              ${isHome ? `<span class="home-service-badge" style="margin-top:4px;">Home Service</span>` : ""}
             </td>
             <td>
               <strong>${escapeHtml(b.customerName)}</strong>
               <div style="font-size:0.78rem; color:var(--text-muted);">${escapeHtml(b.customerPhone || "Walk-In")}</div>
               <div style="font-size:0.78rem; color: var(--text-secondary);">${escapeHtml(b.vehicleSizeLabel)}${b.vehicleModel ? " • " + escapeHtml(b.vehicleModel) : ""}</div>
+              ${isHome && b.serviceAddress ? `<div style="font-size:0.75rem; color:var(--tone-blue); margin-top:4px;">Address: ${escapeHtml(b.serviceAddress)}${b.serviceLandmark ? ` (${escapeHtml(b.serviceLandmark)})` : ""}</div>` : ""}
             </td>
             <td style="max-width:250px;">
               <div>${servicesText}</div>
-              ${b.notes ? `<div style="font-size:0.75rem; color:#fcd34d; margin-top:4px;">Note: ${escapeHtml(b.notes)}</div>` : ""}
+              ${b.notes ? `<div style="font-size:0.75rem; color:var(--tone-amber); margin-top:4px;">Note: ${escapeHtml(b.notes)}</div>` : ""}
             </td>
             <td>
               <div class="price-cell-admin">
                 <strong>${formatPeso(b.estimatedTotal)}</strong>
-                ${b.priceAdjusted ? `<span style="font-size:0.7rem; color:#fcd34d;">Adjusted</span>` : ""}
+                ${b.priceAdjusted ? `<span style="font-size:0.7rem; color:var(--tone-amber);">Adjusted</span>` : ""}
                 <button type="button" class="mini-action-btn" data-adjust-price="${escapeHtml(b.refCode)}">Adjust ₱</button>
               </div>
             </td>
@@ -1354,7 +1362,7 @@
       showToast("No bookings to export.");
       return;
     }
-    const headers = ["Ref Code", "Date", "Time Slot", "Customer Name", "Phone", "Vehicle Size", "Model/Plate", "Services", "Estimated Total (PHP)", "Status", "Notes"];
+    const headers = ["Ref Code", "Date", "Time Slot", "Service Location", "Home Address", "Customer Name", "Phone", "Vehicle Size", "Model/Plate", "Services", "Estimated Total (PHP)", "Status", "Notes"];
     const escapeCsv = (val) => `"${String(val ?? "").replace(/"/g, '""')}"`;
     const csvLines = [
       headers.map(escapeCsv).join(","),
@@ -1363,6 +1371,8 @@
           b.refCode,
           b.date,
           b.timeSlot,
+          b.serviceLocation === "Home Service" ? "Home Service" : "In-Shop",
+          b.serviceAddress || "",
           b.customerName,
           b.customerPhone,
           b.vehicleSizeLabel,
@@ -1474,6 +1484,14 @@
       renderWalkinSection();
     });
 
+    const walkinLocEl = document.getElementById("walkinServiceLocation");
+    const walkinAddrGroup = document.getElementById("walkinAddressGroup");
+    if (walkinLocEl && walkinAddrGroup) {
+      walkinLocEl.addEventListener("change", () => {
+        walkinAddrGroup.style.display = walkinLocEl.value === "Home Service" ? "flex" : "none";
+      });
+    }
+
     document.getElementById("walkinServicePicker").addEventListener("click", (e) => {
       const chip = e.target.closest("[data-walkin-svc-id]");
       if (!chip) return;
@@ -1499,9 +1517,17 @@
       const sizeLabel = sizeSelect.options[sizeSelect.selectedIndex]?.text || "Walk-In Vehicle";
       const vehicleModel = document.getElementById("walkinVehicle").value.trim();
       const status = document.getElementById("walkinStatus").value || "In Bay";
+      const serviceLocation = document.getElementById("walkinServiceLocation")?.value === "Home Service" ? "Home Service" : "In-Shop";
+      const serviceAddress = serviceLocation === "Home Service" ? (document.getElementById("walkinAddress")?.value.trim() || "") : "";
       const customSvc = document.getElementById("walkinCustomService").value.trim();
       const notes = document.getElementById("walkinNotes").value.trim();
       const total = Math.round(Number(document.getElementById("walkinTotal").value || 0));
+
+      if (serviceLocation === "Home Service" && !serviceAddress) {
+        showToast("Please enter the customer's Home Service address.");
+        document.getElementById("walkinAddress")?.focus();
+        return;
+      }
 
       const catalogItems = buildWalkinCatalog().flatMap((g) => g.items);
       const selectedServices = catalogItems
@@ -1512,7 +1538,7 @@
         selectedServices.push({ name: customSvc, category: "Custom Walk-In", detail: sizeLabel, price: 0 });
       }
       if (!selectedServices.length) {
-        selectedServices.push({ name: "Walk-In Service", category: "Walk-In", detail: sizeLabel, price: total });
+        selectedServices.push({ name: serviceLocation === "Home Service" ? "Home Service" : "Walk-In Service", category: serviceLocation, detail: sizeLabel, price: total });
       }
 
       const refCode = generateRefCode();
@@ -1529,7 +1555,9 @@
         vehicleModel,
         date: todayIsoDate(),
         timeSlot: new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" }),
-        visitType: "Walk-In",
+        serviceLocation,
+        serviceAddress,
+        visitType: serviceLocation === "Home Service" ? "Home Service Dispatch" : "Walk-In",
         notes: notes || `Logged by ${isOwner() ? "Owner" : "Staff"}`,
         services: selectedServices,
         estimatedTotal: total,
@@ -1541,11 +1569,12 @@
 
       // Reset Walk-In intake form cleanly
       e.target.reset();
+      if (walkinAddrGroup) walkinAddrGroup.style.display = "none";
       state.walkinSelectedIds.clear();
       state.walkinVehicleSizeId = "small";
       renderWalkinSection();
 
-      showToast(`Walk-in ${refCode} added to bay queue (${formatPeso(total)})!`);
+      showToast(`${serviceLocation === "Home Service" ? "Home Service" : "Walk-in"} ${refCode} added (${formatPeso(total)})!`);
       await refreshAllData();
       switchView("bookings");
     });
@@ -1554,10 +1583,13 @@
     document.getElementById("bookingSearch").addEventListener("input", renderBookingsTable);
     document.getElementById("bookingDateFilter").addEventListener("change", renderBookingsTable);
     document.getElementById("bookingStatusFilter").addEventListener("change", renderBookingsTable);
+    document.getElementById("bookingLocationFilter")?.addEventListener("change", renderBookingsTable);
     document.getElementById("clearBookingFiltersBtn").addEventListener("click", () => {
       document.getElementById("bookingSearch").value = "";
       document.getElementById("bookingDateFilter").value = "";
       document.getElementById("bookingStatusFilter").value = "all";
+      const locFilter = document.getElementById("bookingLocationFilter");
+      if (locFilter) locFilter.value = "all";
       renderBookingsTable();
     });
     document.getElementById("exportCsvBtn").addEventListener("click", exportBookingsCsv);

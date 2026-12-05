@@ -524,6 +524,13 @@ const server = http.createServer(async (req, res) => {
       if (!body.customerName || !body.date) {
         return sendJson(res, 400, { error: "customerName and date are required" });
       }
+      const serviceLocation = body.serviceLocation === "Home Service" ? "Home Service" : "In-Shop";
+      const serviceAddress = serviceLocation === "Home Service" ? String(body.serviceAddress || "").trim() : "";
+      const serviceLandmark = serviceLocation === "Home Service" ? String(body.serviceLandmark || "").trim() : "";
+      if (serviceLocation === "Home Service" && !serviceAddress) {
+        return sendJson(res, 400, { error: "Home service address is required" });
+      }
+
       const refCode =
         body.refCode ||
         `BAE-${String(new Date().getFullYear()).slice(-2)}${String(new Date().getMonth() + 1).padStart(2, "0")}-${Math.floor(1000 + Math.random() * 9000)}`;
@@ -538,7 +545,10 @@ const server = http.createServer(async (req, res) => {
         vehicleModel: String(body.vehicleModel || "").trim(),
         date: String(body.date),
         timeSlot: String(body.timeSlot || "09:30 AM"),
-        visitType: String(body.visitType || "Wait at Lounge"),
+        serviceLocation,
+        serviceAddress,
+        serviceLandmark,
+        visitType: String(body.visitType || (serviceLocation === "Home Service" ? "Home Service Dispatch" : "Wait at Lounge")),
         notes: String(body.notes || "").trim(),
         services: Array.isArray(body.services) ? body.services : [],
         estimatedTotal: Number(body.estimatedTotal || 0),

@@ -3659,3 +3659,112 @@ button {
 [data-theme="light"] { --tone-blue: #0369a1; --tone-amber: #b45309; }
 [data-theme="light"] .kpi-label { color: #475569; }
 
+
+
+/* ==========================================================================
+   Home Service Mode Selector & Notices (Dark + Light + Mobile)
+   ========================================================================== */
+.service-mode-toggle {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.service-mode-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  padding: 13px 16px;
+  border-radius: var(--radius-md);
+  background: var(--bg-secondary);
+  border: 1.5px solid var(--border-strong);
+  transition: all var(--transition);
+}
+
+.service-mode-btn:hover {
+  border-color: var(--crimson-bright);
+}
+
+.service-mode-btn.active {
+  background: linear-gradient(135deg, rgba(200, 16, 46, 0.18), rgba(140, 10, 31, 0.12));
+  border-color: var(--crimson-bright);
+  box-shadow: 0 6px 18px rgba(200, 16, 46, 0.2);
+}
+
+.service-mode-title {
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+  font-weight: 800;
+  font-style: italic;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--text-primary);
+  line-height: 1.1;
+}
+
+.service-mode-sub {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  margin-top: 3px;
+}
+
+.service-mode-btn.active .service-mode-title {
+  color: var(--crimson-bright);
+}
+
+.home-service-box {
+  background: rgba(200, 16, 46, 0.06);
+  border: 1px solid var(--border-crimson);
+  border-radius: var(--radius-md);
+  padding: 15px 16px;
+  margin-bottom: 16px;
+}
+
+.home-service-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 0.82rem;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.home-service-notice strong {
+  color: var(--text-primary);
+}
+
+.home-service-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  background: rgba(56, 189, 248, 0.16);
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  color: #7dd3fc;
+}
+
+[data-theme="light"] .service-mode-btn.active {
+  background: linear-gradient(135deg, rgba(200, 16, 46, 0.1), rgba(200, 16, 46, 0.04));
+}
+
+[data-theme="light"] .home-service-box {
+  background: rgba(200, 16, 46, 0.04);
+}
+
+[data-theme="light"] .home-service-badge {
+  background: rgba(3, 105, 161, 0.1);
+  border-color: rgba(3, 105, 161, 0.3);
+  color: #0369a1;
+}
+
+@media (max-width: 520px) {
+  .service-mode-toggle {
+    grid-template-columns: 1fr;
+  }
+}

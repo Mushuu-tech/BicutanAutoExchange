@@ -8,9 +8,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;0,800;1,700;1,800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css?v=20261205c" />
-  <link rel="stylesheet" href="css/admin.css?v=20261205c" />
-  <script src="js/theme.js?v=20261205c"></script>
+  <link rel="stylesheet" href="css/styles.css?v=20261205d" />
+  <link rel="stylesheet" href="css/admin.css?v=20261205d" />
+  <script src="js/theme.js?v=20261205d"></script>
 </head>
 <body class="admin-body">
 
@@ -227,6 +227,11 @@
             <div class="filters-bar">
               <input type="text" class="form-input" id="bookingSearch" placeholder="Search ref, name, phone, plate..." style="min-width: 240px;" />
               <input type="date" class="form-input" id="bookingDateFilter" />
+              <select class="form-select" id="bookingLocationFilter">
+                <option value="all">All Locations</option>
+                <option value="In-Shop">In-Shop Bay</option>
+                <option value="Home Service">Home Service</option>
+              </select>
               <select class="form-select" id="bookingStatusFilter">
                 <option value="all">All Statuses</option>
                 <option value="Pending">Pending</option>
@@ -295,6 +300,13 @@
                 </div>
 
                 <div class="form-group">
+                  <label class="form-label" for="walkinServiceLocation">Service Location *</label>
+                  <select class="form-select" id="walkinServiceLocation">
+                    <option value="In-Shop" selected>In-Shop Bay (Walk-In)</option>
+                    <option value="Home Service">Home Service (Phone / FB Booking)</option>
+                  </select>
+                </div>
+                <div class="form-group">
                   <label class="form-label" for="walkinStatus">Initial Bay Status</label>
                   <select class="form-select" id="walkinStatus">
                     <option value="In Bay" selected>In Bay / Washing Now</option>
@@ -302,9 +314,15 @@
                     <option value="Pending">Pending Inspection</option>
                   </select>
                 </div>
-                <div class="form-group">
-                  <label class="form-label" for="walkinCustomService">Custom / Extra Service (Optional)</label>
-                  <input type="text" class="form-input" id="walkinCustomService" placeholder="e.g. 2 Panels Paint Correction" />
+
+                <div class="form-group full" id="walkinAddressGroup" style="display: none;">
+                  <label class="form-label" for="walkinAddress">Home Service Address *</label>
+                  <input type="text" class="form-input" id="walkinAddress" placeholder="House/Unit No., Street, Subdivision/Village, Barangay, City" />
+                </div>
+
+                <div class="form-group full">
+                  <label class="form-label" for="walkinCustomService">Custom / Extra Service / Transport Fee Note (Optional)</label>
+                  <input type="text" class="form-input" id="walkinCustomService" placeholder="e.g. 2 Panels Paint Correction or Home Service Transport Fee" />
                 </div>
 
                 <div class="form-group full">
@@ -753,9 +771,9 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="js/config.js?v=20261205c"></script>
-  <script src="js/pricing-data.js?v=20261205c"></script>
-  <script src="js/qrcode-gen.js?v=20261205c"></script>
-  <script src="js/admin.js?v=20261205c"></script>
+  <script src="js/config.js?v=20261205d"></script>
+  <script src="js/pricing-data.js?v=20261205d"></script>
+  <script src="js/qrcode-gen.js?v=20261205d"></script>
+  <script src="js/admin.js?v=20261205d"></script>
 </body>
 </html>
