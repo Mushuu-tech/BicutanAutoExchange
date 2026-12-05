@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Owner &amp; Staff Portal — Bicutan Auto Exchange</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;0,800;1,700;1,800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -99,6 +100,12 @@
             </svg>
             Bookings &amp; Queue
           </button>
+          <button type="button" class="sidebar-link" data-view="walkin">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/>
+            </svg>
+            Walk-In Entry
+          </button>
           <button type="button" class="sidebar-link" data-view="feedbacks">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
@@ -168,22 +175,6 @@
       </header>
 
       <main class="admin-content">
-        <!-- Quick Walk-In Drawer (Available across Overview & Bookings) -->
-        <form id="walkinForm" class="walkin-panel" style="display: none;">
-          <div style="display: flex; justify-content: space-between; align-items: center;">
-            <strong style="font-size: 0.96rem;">Quick Walk-In Customer Entry</strong>
-            <button type="button" class="btn btn-ghost btn-sm" id="closeWalkinBtn">Cancel</button>
-          </div>
-          <div class="walkin-grid">
-            <input type="text" class="form-input" id="walkinName" placeholder="Customer Name *" required />
-            <input type="text" class="form-input" id="walkinPhone" placeholder="Mobile Number (optional)" />
-            <input type="text" class="form-input" id="walkinVehicle" placeholder="Vehicle / Plate *" required />
-            <input type="text" class="form-input" id="walkinService" placeholder="Service (e.g. Car Wash M) *" required />
-            <input type="number" class="form-input" id="walkinTotal" placeholder="Total ₱ *" required min="0" />
-            <button type="submit" class="btn btn-primary btn-sm">Add to Bay Queue</button>
-          </div>
-        </form>
-
         <!-- ==================== VIEW 1: OVERVIEW ==================== -->
         <section class="admin-view active" id="view-overview">
           <div class="kpi-grid-5" id="overviewKpis"></div>
@@ -261,6 +252,94 @@
               </table>
             </div>
           </div>
+        </section>
+
+        <!-- ==================== VIEW 2B: DEDICATED WALK-IN ENTRY SECTION ==================== -->
+        <section class="admin-view" id="view-walkin">
+          <div class="price-editor-banner">
+            <div>
+              <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                <strong style="font-size: 1rem;">Counter Walk-In Customer Intake</strong>
+                <span class="status-badge status-completed">Staff &amp; Owner Access</span>
+              </div>
+              <p style="font-size: 0.84rem; color: var(--text-muted); margin-top: 4px;">
+                Log drive-in customers fast. Choose the vehicle size, tap the availed services to auto-calculate the official rate, and add them straight to the active bay queue.
+              </p>
+            </div>
+          </div>
+
+          <form id="walkinForm" class="walkin-layout">
+            <!-- Left: Customer & Vehicle Form -->
+            <div class="dashboard-panel" style="margin-bottom: 0;">
+              <h3 class="dashboard-panel-title" style="margin-bottom: 16px;">1. Customer &amp; Vehicle Details</h3>
+              <div class="form-grid">
+                <div class="form-group">
+                  <label class="form-label" for="walkinName">Customer Name *</label>
+                  <input type="text" class="form-input" id="walkinName" placeholder="e.g. Juan Dela Cruz" required />
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="walkinPhone">Mobile Number (for Pickup SMS)</label>
+                  <input type="tel" class="form-input" id="walkinPhone" placeholder="e.g. 0917 123 4567" />
+                </div>
+
+                <div class="form-group">
+                  <label class="form-label" for="walkinVehicleSize">Vehicle Size *</label>
+                  <select class="form-select" id="walkinVehicleSize"></select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="walkinVehicle">Car / Moto Model &amp; Plate No. *</label>
+                  <input type="text" class="form-input" id="walkinVehicle" placeholder="e.g. Toyota Fortuner • ABC 1234" required />
+                </div>
+
+                <div class="form-group">
+                  <label class="form-label" for="walkinStatus">Initial Bay Status</label>
+                  <select class="form-select" id="walkinStatus">
+                    <option value="In Bay" selected>In Bay / Washing Now</option>
+                    <option value="Confirmed">Confirmed (Waiting for Bay)</option>
+                    <option value="Pending">Pending Inspection</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="walkinCustomService">Custom / Extra Service (Optional)</label>
+                  <input type="text" class="form-input" id="walkinCustomService" placeholder="e.g. 2 Panels Paint Correction" />
+                </div>
+
+                <div class="form-group full">
+                  <label class="form-label" for="walkinNotes">Inspection Notes / Special Requests (Optional)</label>
+                  <textarea class="form-textarea" id="walkinNotes" rows="3" placeholder="e.g. Heavy tree sap on roof, customer waiting inside SM City Bicutan..."></textarea>
+                </div>
+              </div>
+
+              <!-- Live Walk-In Bill Summary -->
+              <div class="walkin-summary-box">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                  <strong style="font-size: 0.9rem;">Selected Services (<span id="walkinSelectedCount">0</span>)</strong>
+                  <button type="button" class="btn btn-ghost btn-sm" id="walkinClearServicesBtn">Clear Selection</button>
+                </div>
+                <div id="walkinSelectedList" style="font-size: 0.84rem; color: var(--text-muted); margin-bottom: 14px;">
+                  Tap services on the right to calculate total automatically, or type a custom amount below.
+                </div>
+                <div style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; padding-top: 12px; border-top: 1px solid var(--border-subtle);">
+                  <div class="form-group" style="min-width: 180px;">
+                    <label class="form-label" for="walkinTotal">Final Total (₱ PHP) *</label>
+                    <input type="number" class="form-input" id="walkinTotal" min="0" step="1" value="0" required style="font-size: 1.15rem; font-weight: 800;" />
+                  </div>
+                  <button type="submit" class="btn btn-primary btn-lg" id="submitWalkinBtn">
+                    Add Walk-In to Bay Queue
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Right: Interactive Service Picker (Synced with Live Shop Rates) -->
+            <div class="dashboard-panel" style="margin-bottom: 0;">
+              <div class="dashboard-panel-head" style="margin-bottom: 12px;">
+                <h3 class="dashboard-panel-title">2. Select Services Availed</h3>
+                <span class="status-badge status-confirmed" id="walkinRateTierLabel">Small Hatchback</span>
+              </div>
+              <div id="walkinServicePicker"></div>
+            </div>
+          </form>
         </section>
 
         <!-- ==================== VIEW 3: CUSTOMER FEEDBACKS ==================== -->

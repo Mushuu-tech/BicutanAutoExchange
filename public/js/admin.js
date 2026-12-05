@@ -16,6 +16,7 @@
   const VIEW_TITLES = {
     overview: "Operations Overview",
     bookings: "Bookings & Bay Queue",
+    walkin: "Walk-In Customer Entry",
     feedbacks: "Customer Feedbacks",
     qr: "Feedback QR Code",
     prices: "Pricing & Rates Management",
@@ -36,6 +37,8 @@
     bookings: [],
     feedbacks: [],
     gallery: { beforeAfter: [], showcase: [] },
+    walkinSelectedIds: new Set(),
+    walkinVehicleSizeId: "small",
     smsConfig: {
       enabled: false,
       hasApiKey: false,
@@ -518,6 +521,7 @@
 
     renderOverview();
     renderBookingsTable();
+    renderWalkinSection();
     renderFeedbacksView();
     renderPriceReference();
     renderGalleryManagerView();
@@ -1023,6 +1027,152 @@
   }
 
   // =========================================================================
+  // Dedicated Walk-In Intake Section (Live-Priced Service Picker)
+  // =========================================================================
+  function getWalkinVehicle() {
+    return DATA.vehicleSizes.find((v) => v.id === state.walkinVehicleSizeId) || DATA.vehicleSizes[0];
+  }
+
+  function buildWalkinCatalog() {
+    const isMoto = state.walkinVehicleSizeId === "motorcycle";
+    const v = getWalkinVehicle();
+    const tier = v.detailingTier || "small";
+
+    const groups = [];
+    if (isMoto) {
+      const motoItems = [];
+      DATA.motorcycleRates.forEach((m) => {
+        motoItems.push({ id: `moto-wash-${m.id}`, name: `Motorcycle Wash (${m.category})`, category: "Motorcycle", price: m.washPrice });
+        motoItems.push({ id: `moto-wax-${m.id}`, name: `Motorcycle Wash (${m.category}) + Wax`, category: "Motorcycle", price: m.withWaxPrice });
+      });
+      groups.push({ label: "Motorcycle & Big Bike Wash", items: motoItems });
+      return groups;
+    }
+
+    groups.push({
+      label: `Carwash & Express Care (${v.shortName} Rates)`,
+      items: [
+        ...DATA.expressServices.map((s) => ({
+          id: `express-${s.key}`,
+          name: s.name,
+          category: "Express Service",
+          price: Number(v.express[s.key] || 0)
+        })),
+        {
+          id: "back-to-zero",
+          name: "Back to Zero",
+          category: "Sanitation",
+          price: Number(v.backToZero || 0)
+        }
+      ]
+    });
+
+    groups.push({
+      label: `Detailing Packages (${tier.toUpperCase()} Tier)`,
+      items: DATA.detailingPackages.map((p) => ({
+        id: `detailing-${p.id}`,
+        name: p.name,
+        category: "Detailing Package",
+        price: Number(p.prices[tier] || 0)
+      }))
+    });
+
+    groups.push({
+      label: "Labor & Per-Panel Rates",
+      items: [
+        ...DATA.laborServices.map((l) => ({
+          id: `labor-${l.id}`,
+          name: l.name,
+          category: "Labor",
+          price: Number(l.flatPrice ?? v.labor[l.key] ?? 0)
+        })),
+        ...DATA.perPanelAddons.map((a) => ({
+          id: `panel-${a.id}`,
+          name: `${a.name} (1 Panel)`,
+          category: "Per Panel",
+          price: Number(a.price || 0)
+        }))
+      ]
+    });
+
+    return groups;
+  }
+
+  function renderWalkinSection() {
+    const sizeSelect = document.getElementById("walkinVehicleSize");
+    const pickerWrap = document.getElementById("walkinServicePicker");
+    const tierBadge = document.getElementById("walkinRateTierLabel");
+    if (!sizeSelect || !pickerWrap) return;
+
+    if (!sizeSelect.options.length) {
+      sizeSelect.innerHTML =
+        DATA.vehicleSizes
+          .map((v) => `<option value="${escapeHtml(v.id)}">${escapeHtml(v.name)} (${escapeHtml(v.code)})</option>`)
+          .join("") + `<option value="motorcycle">Motorcycle / Big Bike</option>`;
+    }
+    sizeSelect.value = state.walkinVehicleSizeId;
+
+    const isMoto = state.walkinVehicleSizeId === "motorcycle";
+    const activeVeh = getWalkinVehicle();
+    if (tierBadge) {
+      tierBadge.textContent = isMoto ? "Motorcycle Rates" : `${activeVeh.name} (${activeVeh.code})`;
+    }
+
+    const groups = buildWalkinCatalog();
+    const allItems = groups.flatMap((g) => g.items);
+
+    // Drop any selected IDs that don't belong to current vehicle mode (e.g., car <-> moto switch)
+    const validIds = new Set(allItems.map((i) => i.id));
+    Array.from(state.walkinSelectedIds).forEach((id) => {
+      if (!validIds.has(id)) state.walkinSelectedIds.delete(id);
+    });
+
+    pickerWrap.innerHTML = groups
+      .map(
+        (g) => `
+        <div class="walkin-service-group">
+          <div class="walkin-service-group-label">${escapeHtml(g.label)}</div>
+          <div class="walkin-chips-grid">
+            ${g.items
+              .map((item) => {
+                const selected = state.walkinSelectedIds.has(item.id);
+                return `
+                  <button type="button"
+                    class="walkin-svc-chip ${selected ? "selected" : ""}"
+                    data-walkin-svc-id="${escapeHtml(item.id)}">
+                    <span>${selected ? "✓ " : "+ "}${escapeHtml(item.name)}</span>
+                    <span class="chip-price">${formatPeso(item.price)}</span>
+                  </button>`;
+              })
+              .join("")}
+          </div>
+        </div>`
+      )
+      .join("");
+
+    // Update summary & auto-calculated total
+    const selectedItems = allItems.filter((i) => state.walkinSelectedIds.has(i.id));
+    document.getElementById("walkinSelectedCount").textContent = String(selectedItems.length);
+    const listEl = document.getElementById("walkinSelectedList");
+    if (!selectedItems.length) {
+      listEl.innerHTML = "Tap services on the right to calculate total automatically, or type a custom amount below.";
+    } else {
+      listEl.innerHTML = selectedItems
+        .map(
+          (s) =>
+            `<div style="display:flex; justify-content:space-between; padding:4px 0; border-bottom:1px solid var(--border-subtle); color:var(--text-primary);">
+              <span>${escapeHtml(s.name)}</span>
+              <strong>${formatPeso(s.price)}</strong>
+            </div>`
+        )
+        .join("");
+    }
+
+    const autoTotal = selectedItems.reduce((sum, s) => sum + Number(s.price || 0), 0);
+    document.getElementById("walkinTotal").value = autoTotal;
+  }
+
+  // =========================================================================
   // Owner Gallery & Photo Upload Manager View
   // =========================================================================
   function renderGalleryManagerView() {
@@ -1307,46 +1457,94 @@
       showToast("Dashboard refreshed");
     });
 
-    // Walk-in Form
-    const toggleWalkin = () => {
-      const f = document.getElementById("walkinForm");
-      f.style.display = f.style.display === "none" ? "block" : "none";
-      if (f.style.display === "block") document.getElementById("walkinName").focus();
+    // Dedicated Walk-In Entry Section Navigation & Controls
+    const openWalkinSection = () => {
+      switchView("walkin");
+      renderWalkinSection();
+      setTimeout(() => document.getElementById("walkinName")?.focus(), 50);
     };
-    document.getElementById("quickWalkinTopBtn").addEventListener("click", toggleWalkin);
-    document.getElementById("walkinBookingsBtn").addEventListener("click", toggleWalkin);
-    document.getElementById("closeWalkinBtn").addEventListener("click", () => {
-      document.getElementById("walkinForm").style.display = "none";
+    document.getElementById("quickWalkinTopBtn").addEventListener("click", openWalkinSection);
+    document.getElementById("walkinBookingsBtn").addEventListener("click", openWalkinSection);
+
+    document.getElementById("walkinVehicleSize").addEventListener("change", (e) => {
+      state.walkinVehicleSizeId = e.target.value;
+      renderWalkinSection();
+    });
+
+    document.getElementById("walkinServicePicker").addEventListener("click", (e) => {
+      const chip = e.target.closest("[data-walkin-svc-id]");
+      if (!chip) return;
+      const id = chip.dataset.walkinSvcId;
+      if (state.walkinSelectedIds.has(id)) {
+        state.walkinSelectedIds.delete(id);
+      } else {
+        state.walkinSelectedIds.add(id);
+      }
+      renderWalkinSection();
+    });
+
+    document.getElementById("walkinClearServicesBtn").addEventListener("click", () => {
+      state.walkinSelectedIds.clear();
+      renderWalkinSection();
     });
 
     document.getElementById("walkinForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       const name = document.getElementById("walkinName").value.trim();
       const phone = document.getElementById("walkinPhone").value.trim() || "Walk-In";
-      const vehicle = document.getElementById("walkinVehicle").value.trim();
-      const service = document.getElementById("walkinService").value.trim();
-      const total = Number(document.getElementById("walkinTotal").value || 0);
+      const sizeSelect = document.getElementById("walkinVehicleSize");
+      const sizeLabel = sizeSelect.options[sizeSelect.selectedIndex]?.text || "Walk-In Vehicle";
+      const vehicleModel = document.getElementById("walkinVehicle").value.trim();
+      const status = document.getElementById("walkinStatus").value || "In Bay";
+      const customSvc = document.getElementById("walkinCustomService").value.trim();
+      const notes = document.getElementById("walkinNotes").value.trim();
+      const total = Math.round(Number(document.getElementById("walkinTotal").value || 0));
+
+      const catalogItems = buildWalkinCatalog().flatMap((g) => g.items);
+      const selectedServices = catalogItems
+        .filter((i) => state.walkinSelectedIds.has(i.id))
+        .map((i) => ({ name: i.name, category: i.category, detail: sizeLabel, price: i.price }));
+
+      if (customSvc) {
+        selectedServices.push({ name: customSvc, category: "Custom Walk-In", detail: sizeLabel, price: 0 });
+      }
+      if (!selectedServices.length) {
+        selectedServices.push({ name: "Walk-In Service", category: "Walk-In", detail: sizeLabel, price: total });
+      }
+
+      const refCode = generateRefCode();
+      const submitBtn = document.getElementById("submitWalkinBtn");
+      submitBtn.disabled = true;
+      submitBtn.textContent = "Adding...";
 
       await createWalkinBooking({
-        refCode: generateRefCode(),
+        refCode,
         customerName: name,
         customerPhone: phone,
-        vehicleSizeId: "walkin",
-        vehicleSizeLabel: vehicle,
-        vehicleModel: "",
+        vehicleSizeId: state.walkinVehicleSizeId,
+        vehicleSizeLabel: sizeLabel,
+        vehicleModel,
         date: todayIsoDate(),
-        timeSlot: "Walk-In Now",
+        timeSlot: new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" }),
         visitType: "Walk-In",
-        notes: `Logged by ${isOwner() ? "Owner" : "Staff"}`,
-        services: [{ name: service, category: "Walk-In", detail: vehicle, price: total }],
+        notes: notes || `Logged by ${isOwner() ? "Owner" : "Staff"}`,
+        services: selectedServices,
         estimatedTotal: total,
-        status: "In Bay"
+        status
       });
 
+      submitBtn.disabled = false;
+      submitBtn.textContent = "Add Walk-In to Bay Queue";
+
+      // Reset Walk-In intake form cleanly
       e.target.reset();
-      e.target.style.display = "none";
-      showToast("Walk-in customer added to active bay queue!");
-      refreshAllData();
+      state.walkinSelectedIds.clear();
+      state.walkinVehicleSizeId = "small";
+      renderWalkinSection();
+
+      showToast(`Walk-in ${refCode} added to bay queue (${formatPeso(total)})!`);
+      await refreshAllData();
+      switchView("bookings");
     });
 
     // Booking Filters & CSV

@@ -401,6 +401,78 @@
   color: var(--text-primary);
 }
 
+/* Dedicated Walk-In Intake Section */
+.walkin-layout {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 20px;
+  align-items: start;
+}
+
+.walkin-service-group {
+  margin-bottom: 16px;
+}
+
+.walkin-service-group-label {
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--text-muted);
+  margin-bottom: 8px;
+}
+
+.walkin-chips-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.walkin-svc-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-strong);
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  transition: all var(--transition);
+}
+
+.walkin-svc-chip:hover {
+  border-color: var(--crimson-bright);
+  color: var(--text-primary);
+}
+
+.walkin-svc-chip.selected {
+  background: linear-gradient(135deg, var(--crimson-bright), var(--crimson-dark));
+  border-color: var(--crimson-bright);
+  color: #ffffff;
+  box-shadow: 0 4px 14px rgba(200, 16, 46, 0.3);
+}
+
+.walkin-svc-chip span.chip-price {
+  font-weight: 800;
+  opacity: 0.9;
+}
+
+.walkin-summary-box {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  padding: 16px;
+  margin-top: 14px;
+}
+
+@media (max-width: 1020px) {
+  .walkin-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* Gallery Upload & Management */
 .upload-grid-2 {
   display: grid;
