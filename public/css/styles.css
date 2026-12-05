@@ -3771,3 +3771,69 @@ button {
     grid-template-columns: 1fr;
   }
 }
+
+
+/* Waterless Car Wash Option Selector & Badge */
+.home-wash-toggle {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.home-wash-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-strong);
+  transition: all var(--transition);
+}
+
+.home-wash-btn strong {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.home-wash-btn span {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.home-wash-btn:hover {
+  border-color: var(--crimson-bright);
+}
+
+.home-wash-btn.active {
+  background: rgba(34, 197, 94, 0.12);
+  border-color: rgba(34, 197, 94, 0.55);
+}
+
+.home-wash-btn.active strong {
+  color: var(--tone-green);
+}
+
+.waterless-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  background: rgba(34, 197, 94, 0.14);
+  border: 1px solid rgba(34, 197, 94, 0.42);
+  color: var(--tone-green);
+}
+
+@media (max-width: 520px) {
+  .home-wash-toggle {
+    grid-template-columns: 1fr;
+  }
+}

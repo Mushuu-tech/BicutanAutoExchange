@@ -597,7 +597,14 @@
             <td>
               <strong style="color: var(--tone-rose);">${escapeHtml(b.refCode)}</strong>
               <div style="font-size:0.76rem; color:var(--text-muted);">${escapeHtml(b.date)} • ${escapeHtml(b.timeSlot)}</div>
-              ${b.serviceLocation === "Home Service" ? `<span class="home-service-badge" style="margin-top:4px;">Home Service</span>` : ""}
+              ${
+                b.serviceLocation === "Home Service"
+                  ? `<div style="display:flex; flex-wrap:wrap; gap:4px; margin-top:4px;">
+                       <span class="home-service-badge">Home Service</span>
+                       ${b.homeWashType === "Waterless Car Wash" ? `<span class="waterless-badge">Waterless</span>` : ""}
+                     </div>`
+                  : ""
+              }
             </td>
             <td>
               <strong>${escapeHtml(b.customerName)}</strong>
@@ -688,7 +695,14 @@
               <strong style="color: var(--tone-rose);">${escapeHtml(b.refCode)}</strong>
               <div style="font-size:0.78rem; color:var(--text-muted);">${escapeHtml(b.date)} • ${escapeHtml(b.timeSlot)}</div>
               <div style="font-size:0.72rem; color:var(--text-muted);">${escapeHtml(b.visitType || "")}</div>
-              ${isHome ? `<span class="home-service-badge" style="margin-top:4px;">Home Service</span>` : ""}
+              ${
+                isHome
+                  ? `<div style="display:flex; flex-wrap:wrap; gap:4px; margin-top:4px;">
+                       <span class="home-service-badge">Home Service</span>
+                       ${b.homeWashType === "Waterless Car Wash" ? `<span class="waterless-badge">Waterless</span>` : ""}
+                     </div>`
+                  : ""
+              }
             </td>
             <td>
               <strong>${escapeHtml(b.customerName)}</strong>
@@ -1371,7 +1385,11 @@
           b.refCode,
           b.date,
           b.timeSlot,
-          b.serviceLocation === "Home Service" ? "Home Service" : "In-Shop",
+          b.serviceLocation === "Home Service"
+            ? b.homeWashType === "Waterless Car Wash"
+              ? "Home Service (Waterless)"
+              : "Home Service"
+            : "In-Shop",
           b.serviceAddress || "",
           b.customerName,
           b.customerPhone,
@@ -1486,9 +1504,12 @@
 
     const walkinLocEl = document.getElementById("walkinServiceLocation");
     const walkinAddrGroup = document.getElementById("walkinAddressGroup");
+    const walkinWashGroup = document.getElementById("walkinWashTypeGroup");
     if (walkinLocEl && walkinAddrGroup) {
       walkinLocEl.addEventListener("change", () => {
-        walkinAddrGroup.style.display = walkinLocEl.value === "Home Service" ? "flex" : "none";
+        const isHome = walkinLocEl.value === "Home Service";
+        walkinAddrGroup.style.display = isHome ? "flex" : "none";
+        if (walkinWashGroup) walkinWashGroup.style.display = isHome ? "flex" : "none";
       });
     }
 
@@ -1519,6 +1540,7 @@
       const status = document.getElementById("walkinStatus").value || "In Bay";
       const serviceLocation = document.getElementById("walkinServiceLocation")?.value === "Home Service" ? "Home Service" : "In-Shop";
       const serviceAddress = serviceLocation === "Home Service" ? (document.getElementById("walkinAddress")?.value.trim() || "") : "";
+      const homeWashType = serviceLocation === "Home Service" ? (document.getElementById("walkinHomeWashType")?.value || "Standard (Water & Power)") : "";
       const customSvc = document.getElementById("walkinCustomService").value.trim();
       const notes = document.getElementById("walkinNotes").value.trim();
       const total = Math.round(Number(document.getElementById("walkinTotal").value || 0));
@@ -1557,6 +1579,7 @@
         timeSlot: new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" }),
         serviceLocation,
         serviceAddress,
+        homeWashType,
         visitType: serviceLocation === "Home Service" ? "Home Service Dispatch" : "Walk-In",
         notes: notes || `Logged by ${isOwner() ? "Owner" : "Staff"}`,
         services: selectedServices,
@@ -1570,6 +1593,7 @@
       // Reset Walk-In intake form cleanly
       e.target.reset();
       if (walkinAddrGroup) walkinAddrGroup.style.display = "none";
+      if (walkinWashGroup) walkinWashGroup.style.display = "none";
       state.walkinSelectedIds.clear();
       state.walkinVehicleSizeId = "small";
       renderWalkinSection();

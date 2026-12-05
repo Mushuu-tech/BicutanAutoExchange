@@ -8,9 +8,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;0,800;1,700;1,800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css?v=20261205d" />
-  <link rel="stylesheet" href="css/admin.css?v=20261205d" />
-  <script src="js/theme.js?v=20261205d"></script>
+  <link rel="stylesheet" href="css/styles.css?v=20261206c" />
+  <link rel="stylesheet" href="css/admin.css?v=20261206c" />
+  <script src="js/theme.js?v=20261206c"></script>
 </head>
 <body class="admin-body">
 
@@ -315,9 +315,16 @@
                   </select>
                 </div>
 
-                <div class="form-group full" id="walkinAddressGroup" style="display: none;">
+                <div class="form-group" id="walkinAddressGroup" style="display: none;">
                   <label class="form-label" for="walkinAddress">Home Service Address *</label>
                   <input type="text" class="form-input" id="walkinAddress" placeholder="House/Unit No., Street, Subdivision/Village, Barangay, City" />
+                </div>
+                <div class="form-group" id="walkinWashTypeGroup" style="display: none;">
+                  <label class="form-label" for="walkinHomeWashType">Home Service Wash Setup</label>
+                  <select class="form-select" id="walkinHomeWashType">
+                    <option value="Standard (Water & Power)" selected>Standard (Water &amp; Power Available)</option>
+                    <option value="Waterless Car Wash">Waterless Car Wash (No Water/Power Needed)</option>
+                  </select>
                 </div>
 
                 <div class="form-group full">
@@ -771,9 +778,9 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="js/config.js?v=20261205d"></script>
-  <script src="js/pricing-data.js?v=20261205d"></script>
-  <script src="js/qrcode-gen.js?v=20261205d"></script>
-  <script src="js/admin.js?v=20261205d"></script>
+  <script src="js/config.js?v=20261206c"></script>
+  <script src="js/pricing-data.js?v=20261206c"></script>
+  <script src="js/qrcode-gen.js?v=20261206c"></script>
+  <script src="js/admin.js?v=20261206c"></script>
 </body>
 </html>

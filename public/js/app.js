@@ -22,6 +22,7 @@
     },
     selectedTimeSlot: CONFIG.hours.slots[2] || "09:30 AM",
     serviceLocation: "In-Shop",
+    homeWashType: "Standard (Water & Power)",
     apiAvailable: false,
     lanFeedbackUrl: null,
     adminUnlocked: false,
@@ -1017,7 +1018,10 @@
           <small style="color:var(--text-muted);">Service Location</small><br/>
           ${
             isHome
-              ? `<span class="home-service-badge" style="margin-top:4px;">Home Service</span>
+              ? `<div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:4px;">
+                   <span class="home-service-badge">Home Service</span>
+                   ${booking.homeWashType === "Waterless Car Wash" ? `<span class="waterless-badge">Waterless Car Wash</span>` : ""}
+                 </div>
                  <div style="font-size:0.86rem; font-weight:600; margin-top:4px;">${escapeHtml(booking.serviceAddress || "")}</div>
                  ${booking.serviceLandmark ? `<div style="font-size:0.78rem; color:var(--text-muted); margin-top:2px;">Landmark: ${escapeHtml(booking.serviceLandmark)}</div>` : ""}`
               : `<strong>In-Shop Bay — SM City Bicutan Bldg. A</strong>`
@@ -1034,7 +1038,11 @@
       </div>
       ${
         isHome
-          ? `<div style="margin-top:8px; font-size:0.78rem; color:var(--text-muted);">Note: Location-based transport fee (if applicable) will be confirmed upon booking. Water source &amp; electrical outlet required on-site.</div>`
+          ? `<div style="margin-top:8px; font-size:0.78rem; color:var(--text-muted);">${
+              booking.homeWashType === "Waterless Car Wash"
+                ? "Note: Waterless Car Wash selected (no water/power needed). Final Waterless rate & location-based transport fee will be confirmed upon booking."
+                : "Note: Location-based transport fee (if applicable) will be confirmed upon booking. Water source & electrical outlet required on-site."
+            }</div>`
           : ""
       }
       ${booking.notes ? `<div style="margin-top:10px; font-size:0.84rem; color: var(--text-secondary);"><strong>Notes:</strong> ${escapeHtml(booking.notes)}</div>` : ""}
@@ -1044,11 +1052,12 @@
 
   function buildShareableBookingText(b) {
     const isHome = b.serviceLocation === "Home Service";
+    const isWaterless = isHome && b.homeWashType === "Waterless Car Wash";
     const svcLines = (b.services || []).map((s) => `• ${s.name} - ${formatPeso(s.price)}`).join("\n") || "• General Service Assessment";
     return [
       `🚗 BICUTAN AUTO EXCHANGE — BOOKING CONFIRMATION`,
       `Ref Code: ${b.refCode}`,
-      `Service Mode: ${isHome ? "Home Service" : "In-Shop Bay (SM City Bicutan Bldg. A)"}`,
+      `Service Mode: ${isHome ? (isWaterless ? "Home Service (Waterless Car Wash)" : "Home Service (Water & Power Available)") : "In-Shop Bay (SM City Bicutan Bldg. A)"}`,
       isHome && b.serviceAddress ? `Home Address: ${b.serviceAddress}` : "",
       isHome && b.serviceLandmark ? `Landmark: ${b.serviceLandmark}` : "",
       `Name: ${b.customerName}`,
@@ -1057,7 +1066,7 @@
       `Schedule: ${b.date} at ${b.timeSlot}`,
       !isHome ? `Visit Type: ${b.visitType || "Wait at Lounge"}` : "",
       `Services:\n${svcLines}`,
-      `Estimated Total: ${formatPeso(b.estimatedTotal)}${isHome ? " (+ transport fee depending on location)" : ""}`,
+      `Estimated Total: ${formatPeso(b.estimatedTotal)}${isHome ? (isWaterless ? " (Waterless rate & transport fee confirmed upon booking)" : " (+ transport fee depending on location)") : ""}`,
       b.notes ? `Notes: ${b.notes}` : ""
     ]
       .filter(Boolean)
@@ -1588,12 +1597,50 @@
       }
     }
 
+    function setHomeWashType(washType) {
+      const next = washType === "Waterless Car Wash" ? "Waterless Car Wash" : "Standard (Water & Power)";
+      state.homeWashType = next;
+      const hidden = document.getElementById("homeWashTypeInput");
+      if (hidden) hidden.value = next;
+
+      document.querySelectorAll("#homeWashToggle [data-home-wash]").forEach((btn) => {
+        const isActive = btn.dataset.homeWash === next;
+        btn.classList.toggle("active", isActive);
+        btn.setAttribute("aria-checked", String(isActive));
+      });
+
+      const noticeEl = document.getElementById("homeServiceNoticeText");
+      if (noticeEl) {
+        noticeEl.innerHTML =
+          next === "Waterless Car Wash"
+            ? `<strong>Waterless Car Wash</strong> — No water or electrical outlet needed (ideal for condo/office parking) • Final Waterless rate &amp; transport fee confirmed upon booking.`
+            : `<strong>Parañaque, Bicutan, Taguig &amp; South Metro</strong> • All services eligible • Requires <strong>water source &amp; power outlet</strong> (or pick Waterless Wash) • Transport fee confirmed upon booking.`;
+      }
+      const payNote = document.getElementById("summaryPaymentNote");
+      if (payNote && state.serviceLocation === "Home Service") {
+        payNote.textContent =
+          next === "Waterless Car Wash"
+            ? "Waterless rate & transport fee confirmed upon booking"
+            : "Transport fee depends on location (confirmed upon booking)";
+      }
+    }
+
+    const homeWashToggle = document.getElementById("homeWashToggle");
+    if (homeWashToggle) {
+      homeWashToggle.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-home-wash]");
+        if (!btn) return;
+        setHomeWashType(btn.dataset.homeWash);
+      });
+    }
+
     const serviceModeToggle = document.getElementById("serviceModeToggle");
     if (serviceModeToggle) {
       serviceModeToggle.addEventListener("click", (e) => {
         const btn = e.target.closest("[data-service-mode]");
         if (!btn) return;
         setServiceLocationMode(btn.dataset.serviceMode);
+        if (btn.dataset.serviceMode === "Home Service") setHomeWashType(state.homeWashType);
       });
     }
 
@@ -1618,6 +1665,7 @@
       const serviceLocation = state.serviceLocation === "Home Service" ? "Home Service" : "In-Shop";
       const serviceAddress = serviceLocation === "Home Service" ? (document.getElementById("serviceAddress")?.value.trim() || "") : "";
       const serviceLandmark = serviceLocation === "Home Service" ? (document.getElementById("serviceLandmark")?.value.trim() || "") : "";
+      const homeWashType = serviceLocation === "Home Service" ? state.homeWashType : "";
       const visitType =
         serviceLocation === "Home Service"
           ? (document.getElementById("homePropertyType")?.value || "Home Service Dispatch")
@@ -1651,6 +1699,7 @@
         serviceLocation,
         serviceAddress,
         serviceLandmark,
+        homeWashType,
         visitType,
         notes,
         services: state.cart.map((c) => ({
@@ -1678,6 +1727,7 @@
       document.getElementById("bookingForm").reset();
       document.getElementById("bookingDate").value = todayIsoDate();
       document.getElementById("bookingVehicleSize").value = state.vehicleSizeId;
+      setHomeWashType("Standard (Water & Power)");
       setServiceLocationMode("In-Shop");
 
       renderTimeSlots();
@@ -1704,8 +1754,9 @@
           <div class="tracker-result">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
               <strong>${escapeHtml(b.refCode)}</strong>
-              <div style="display:flex; align-items:center; gap:6px;">
+              <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
                 ${b.serviceLocation === "Home Service" ? `<span class="home-service-badge">Home Service</span>` : ""}
+                ${b.homeWashType === "Waterless Car Wash" ? `<span class="waterless-badge">Waterless</span>` : ""}
                 <span class="status-badge ${getStatusClass(b.status)}">${escapeHtml(b.status)}</span>
               </div>
             </div>

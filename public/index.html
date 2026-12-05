@@ -13,8 +13,8 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;0,800;1,700;1,800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
     rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css?v=20261206b" />
-  <script src="js/theme.js?v=20261206b"></script>
+  <link rel="stylesheet" href="css/styles.css?v=20261206c" />
+  <script src="js/theme.js?v=20261206c"></script>
 </head>
 
 <body>
@@ -565,6 +565,23 @@
                         placeholder="e.g. Gate 2, carport w/ faucet &amp; outlet" />
                     </div>
                   </div>
+
+                  <!-- Home Wash Method Selector (Standard vs Waterless) -->
+                  <div style="margin-top: 12px;">
+                    <label class="form-label" style="display: block; margin-bottom: 6px;">Home Service Wash Setup</label>
+                    <div class="home-wash-toggle" id="homeWashToggle" role="radiogroup" aria-label="Home Service Wash Method">
+                      <button type="button" class="home-wash-btn active" data-home-wash="Standard (Water & Power)" aria-checked="true">
+                        <strong>Standard Wash</strong>
+                        <span>Water source &amp; power outlet available</span>
+                      </button>
+                      <button type="button" class="home-wash-btn" data-home-wash="Waterless Car Wash" aria-checked="false">
+                        <strong>Waterless Car Wash</strong>
+                        <span>No water/power needed • ideal for condo parking</span>
+                      </button>
+                    </div>
+                    <input type="hidden" id="homeWashTypeInput" value="Standard (Water & Power)" />
+                  </div>
+
                   <div class="home-service-notice">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--crimson-bright)"
                       stroke-width="2.2" style="flex-shrink: 0; margin-top: 2px;">
@@ -572,9 +589,9 @@
                       <path d="M5 9.5V20h14V9.5" />
                       <path d="M9 20v-6h6v6" />
                     </svg>
-                    <span>
+                    <span id="homeServiceNoticeText">
                       <strong>Parañaque, Bicutan, Taguig &amp; South Metro</strong> • All services eligible • Requires
-                      <strong>water source &amp; power outlet</strong> • Transport fee confirmed upon booking.
+                      <strong>water source &amp; power outlet</strong> (or pick Waterless Wash) • Transport fee confirmed upon booking.
                     </span>
                   </div>
                 </div>
@@ -1169,8 +1186,10 @@
             Yes! All of our services — <strong>Car Wash, Express Care, Detailing Packages, and Motorcycle Wash</strong>
             — are available for Home Service across <strong>Parañaque, Bicutan, Taguig, and nearby South Metro
               Manila</strong>. Simply choose <strong>Home Service</strong> in the booking form above and provide your
-            complete address. Access to a <strong>water source and electrical outlet</strong> is required on-site, and
-            any location-based transport fee will be confirmed with you upon booking.
+            complete address. Standard Home Service requires access to a <strong>water source and electrical
+              outlet</strong> — or if you're parked in a condo or office with no faucet/power access, you can select our
+            <strong>Waterless Car Wash</strong> option directly in the booking form. Final rate &amp; any location-based
+            transport fee will be confirmed with you upon booking.
           </div>
         </div>
 
@@ -1448,9 +1467,9 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <!-- Scripts -->
-  <script src="js/config.js?v=20261206b"></script>
-  <script src="js/pricing-data.js?v=20261206b"></script>
-  <script src="js/app.js?v=20261206b"></script>
+  <script src="js/config.js?v=20261206c"></script>
+  <script src="js/pricing-data.js?v=20261206c"></script>
+  <script src="js/app.js?v=20261206c"></script>
 </body>
 
 </html>

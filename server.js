@@ -527,6 +527,12 @@ const server = http.createServer(async (req, res) => {
       const serviceLocation = body.serviceLocation === "Home Service" ? "Home Service" : "In-Shop";
       const serviceAddress = serviceLocation === "Home Service" ? String(body.serviceAddress || "").trim() : "";
       const serviceLandmark = serviceLocation === "Home Service" ? String(body.serviceLandmark || "").trim() : "";
+      const homeWashType =
+        serviceLocation === "Home Service"
+          ? body.homeWashType === "Waterless Car Wash"
+            ? "Waterless Car Wash"
+            : "Standard (Water & Power)"
+          : "";
       if (serviceLocation === "Home Service" && !serviceAddress) {
         return sendJson(res, 400, { error: "Home service address is required" });
       }
@@ -548,6 +554,7 @@ const server = http.createServer(async (req, res) => {
         serviceLocation,
         serviceAddress,
         serviceLandmark,
+        homeWashType,
         visitType: String(body.visitType || (serviceLocation === "Home Service" ? "Home Service Dispatch" : "Wait at Lounge")),
         notes: String(body.notes || "").trim(),
         services: Array.isArray(body.services) ? body.services : [],
