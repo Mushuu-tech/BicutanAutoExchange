@@ -392,9 +392,30 @@
   const EXCLUSIVE_GROUPS = [
     ["express-handWax", "express-waxDualAction", "labor-handwax-labor"],
     ["express-armorAll", "labor-armor-all-labor"],
-    ["moto-wash-moto-under-350-wash", "moto-wax-moto-under-350-wash"],
-    ["moto-wash-moto-400-above-wash", "moto-wax-moto-400-above-wash"]
+    [
+      "moto-wash-moto-under-350-wash",
+      "moto-wax-moto-under-350-wash",
+      "moto-wash-moto-400-above-wash",
+      "moto-wax-moto-400-above-wash"
+    ]
   ];
+
+  function isMotoItem(item) {
+    return Boolean(item && (item.category === "Motorcycle" || String(item.id || "").startsWith("moto-")));
+  }
+
+  function hasMotoInCart() {
+    return state.cart.some(isMotoItem);
+  }
+
+  function hasCarInCart() {
+    return state.cart.some((i) => !isMotoItem(i));
+  }
+
+  function resetPanelQuantities() {
+    state.panelQuantities["paint-correction"] = 0;
+    state.panelQuantities["panel-buffing"] = 0;
+  }
 
   function isInCart(itemId) {
     return state.cart.some((i) => i.id === itemId);
@@ -440,6 +461,24 @@
       return;
     }
 
+    // Enforce 1 vehicle per booking: cannot mix Car/4-Wheel services with Motorcycle Wash
+    const addingMoto = isMotoItem(item);
+    let vehicleSwitchedMsg = null;
+    if (addingMoto && hasCarInCart()) {
+      state.cart = state.cart.filter(isMotoItem);
+      resetPanelQuantities();
+      vehicleSwitchedMsg = "1 vehicle per booking — switched to Motorcycle (cleared car services).";
+    } else if (!addingMoto && hasMotoInCart()) {
+      state.cart = state.cart.filter((i) => !isMotoItem(i));
+      vehicleSwitchedMsg = "1 vehicle per booking — switched to Car services (removed Motorcycle Wash).";
+    }
+
+    // Sync booking vehicle dropdown with Car vs Motorcycle mode
+    const vehicleSelect = document.getElementById("bookingVehicleSize");
+    if (vehicleSelect) {
+      vehicleSelect.value = addingMoto ? "motorcycle" : state.vehicleSizeId;
+    }
+
     // Smart upgrade: Exterior Detailing + Interior Detailing -> Full Detailing Package (saves ₱500 + Free Engine Detailing!)
     const isCombiningExtAndInt =
       (item.id === "detailing-exterior-detailing" && isInCart("detailing-interior-detailing")) ||
@@ -481,7 +520,9 @@
     const coveredRemoved = removeCoveredItemsFor(item.id);
     state.cart.push(item);
 
-    if (coveredRemoved.length) {
+    if (vehicleSwitchedMsg) {
+      showToast(vehicleSwitchedMsg);
+    } else if (coveredRemoved.length) {
       showToast(`Added ${item.name} — removed included duplicate (${coveredRemoved.join(", ")})`);
     } else if (replacedNames.length) {
       showToast(`Switched from ${replacedNames.join(", ")} to ${item.name} (${formatPeso(item.price)})`);
@@ -510,6 +551,14 @@
     const nextQty = Math.max(0, Math.min(20, (state.panelQuantities[addonId] || 0) + delta));
     state.panelQuantities[addonId] = nextQty;
 
+    // Adding a car panel add-on clears any motorcycle service (1 vehicle per booking)
+    if (nextQty > 0 && hasMotoInCart()) {
+      state.cart = state.cart.filter((i) => !isMotoItem(i));
+      const vehicleSelect = document.getElementById("bookingVehicleSize");
+      if (vehicleSelect) vehicleSelect.value = state.vehicleSizeId;
+      showToast("1 vehicle per booking — switched to Car services (removed Motorcycle Wash).");
+    }
+
     const cartId = `panel-${addonId}`;
     const existingIdx = state.cart.findIndex((i) => i.id === cartId);
     if (nextQty === 0) {
@@ -526,8 +575,7 @@
       if (existingIdx >= 0) state.cart[existingIdx] = updated;
       else state.cart.push(updated);
     }
-    renderDetailingAddons();
-    renderCartSummary();
+    renderAllDynamicSections();
   }
 
   function syncCartPricesWithVehicleSize() {
@@ -872,10 +920,13 @@
     const total = getCartTotal();
     const count = state.cart.length;
 
+    const motoMode = hasMotoInCart() || document.getElementById("bookingVehicleSize")?.value === "motorcycle";
     document.getElementById("navCartCount").textContent = String(count);
     document.getElementById("navCartTotal").textContent = formatPeso(total);
     document.getElementById("summaryTotalPrice").textContent = formatPeso(total);
-    document.getElementById("summaryVehicleLabel").textContent = `Vehicle: ${vehicle.name} (${vehicle.code})`;
+    document.getElementById("summaryVehicleLabel").textContent = motoMode
+      ? "Vehicle: Motorcycle / Big Bike • 1 vehicle per booking"
+      : `Vehicle: ${vehicle.name} (${vehicle.code}) • 1 vehicle per booking`;
 
     const itemsWrap = document.getElementById("summaryItems");
     if (!count) {
@@ -1310,6 +1361,10 @@
       state.vehicleSizeId = btn.dataset.vehicleId;
       const v = getActiveVehicle();
       state.detailingTier = v.detailingTier;
+      const vehicleSelect = document.getElementById("bookingVehicleSize");
+      if (vehicleSelect && vehicleSelect.value === "motorcycle" && !hasMotoInCart()) {
+        vehicleSelect.value = state.vehicleSizeId;
+      }
       syncCartPricesWithVehicleSize();
       renderAllDynamicSections();
     });
@@ -1325,10 +1380,21 @@
       showToast(`Switched estimator to ${getActiveVehicle().name}`);
     });
 
-    // Booking form vehicle dropdown sync
+    // Booking form vehicle dropdown sync (1 vehicle per booking: Car vs Motorcycle)
     document.getElementById("bookingVehicleSize").addEventListener("change", (e) => {
       const val = e.target.value;
-      if (val !== "motorcycle") {
+      if (val === "motorcycle") {
+        if (hasCarInCart()) {
+          state.cart = state.cart.filter(isMotoItem);
+          resetPanelQuantities();
+          showToast("1 vehicle per booking — cleared car services for Motorcycle booking.");
+        }
+        renderAllDynamicSections();
+      } else {
+        if (hasMotoInCart()) {
+          state.cart = state.cart.filter((i) => !isMotoItem(i));
+          showToast("1 vehicle per booking — removed Motorcycle Wash for Car booking.");
+        }
         state.vehicleSizeId = val;
         state.detailingTier = getActiveVehicle().detailingTier;
         syncCartPricesWithVehicleSize();
