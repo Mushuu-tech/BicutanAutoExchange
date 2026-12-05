@@ -175,11 +175,15 @@ function readSmsConfig() {
     senderName: "BicutanAuto",
     autoSendOnReady: true,
     messageTemplate:
-      "Hi {name}! Your vehicle ({vehicle}) is READY FOR PICKUP at Bicutan Auto Exchange (SM City Bicutan Bldg. A). Ref: {refCode} | Total: {total}. Thank you!"
+      "Hi {name}! Your vehicle ({vehicle}) is READY FOR PICKUP at Bicutan Auto Exchange (SM City Bicutan Bldg. A). Ref: {refCode}. Thank you!"
   };
   if (!fs.existsSync(SMS_CONFIG_FILE)) return defaults;
   try {
-    return { ...defaults, ...JSON.parse(fs.readFileSync(SMS_CONFIG_FILE, "utf8")) };
+    const merged = { ...defaults, ...JSON.parse(fs.readFileSync(SMS_CONFIG_FILE, "utf8")) };
+    merged.messageTemplate = String(merged.messageTemplate || defaults.messageTemplate)
+      .replace(/\s*\|\s*Total:\s*\{total\}/gi, "")
+      .replace(/\{total\}/g, "");
+    return merged;
   } catch {
     return defaults;
   }

@@ -25,7 +25,7 @@
   };
 
   const DEFAULT_SMS_TEMPLATE =
-    "Hi {name}! Your vehicle ({vehicle}) is READY FOR PICKUP at Bicutan Auto Exchange (SM City Bicutan Bldg. A). Ref: {refCode} | Total: {total}. Thank you!";
+    "Hi {name}! Your vehicle ({vehicle}) is READY FOR PICKUP at Bicutan Auto Exchange (SM City Bicutan Bldg. A). Ref: {refCode}. Thank you!";
 
   const state = {
     selectedLoginRole: "owner",
@@ -1291,7 +1291,9 @@
     autoEl.checked = cfg.autoSendOnReady !== false;
     keyEl.value = cfg.apiKey || "";
     senderEl.value = cfg.senderName || "BicutanAuto";
-    tplEl.value = cfg.messageTemplate || DEFAULT_SMS_TEMPLATE;
+    tplEl.value = String(cfg.messageTemplate || DEFAULT_SMS_TEMPLATE)
+      .replace(/\s*\|\s*Total:\s*\{total\}/gi, "")
+      .replace(/\{total\}/g, "");
 
     const gatewayReady = Boolean(cfg.enabled && cfg.hasApiKey);
     statusBadge.textContent = gatewayReady ? "Auto Cloud SMS Active" : "Phone SMS Mode (1-Tap)";
