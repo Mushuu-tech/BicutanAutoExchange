@@ -49,7 +49,14 @@
       messageTemplate: DEFAULT_SMS_TEMPLATE
     },
     activeSmsRef: null,
-    activePriceRef: null
+    activePriceRef: null,
+    activePaymentRef: null,
+    shopSettings: { maxBookingsPerSlot: 3 },
+    knownBookingRefs: new Set(),
+    pollerInitialized: false,
+    pollTimerId: null,
+    unreadBookingCount: 0,
+    alertSoundEnabled: localStorage.getItem("bae_alert_sound") !== "off"
   };
 
   // =========================================================================
@@ -442,8 +449,14 @@
       day: "numeric"
     });
 
+    const capWrap = document.getElementById("slotCapacityWrap");
+    if (capWrap) capWrap.style.display = isOwner() ? "inline-flex" : "none";
+    updateAlertSoundButton();
+
     renderPriceReference();
-    refreshAllData();
+    refreshAllData().then(() => {
+      startLiveBookingPoller();
+    });
 
     // Respect URL hash like #qr or #bookings
     const hashView = window.location.hash.replace("#", "");
@@ -455,6 +468,7 @@
   }
 
   async function logout() {
+    stopLiveBookingPoller();
     if (state.authToken && state.apiAvailable) {
       try {
         await fetch("/api/auth/logout", { method: "POST", headers: authHeaders() });
@@ -464,6 +478,12 @@
     }
     state.authenticatedRole = null;
     state.authToken = null;
+    state.pollerInitialized = false;
+    state.knownBookingRefs.clear();
+    state.unreadBookingCount = 0;
+    updateUnreadBadge();
+    const banner = document.getElementById("liveBookingBanner");
+    if (banner) banner.style.display = "none";
     sessionStorage.removeItem(SESSION_ROLE_KEY);
     sessionStorage.removeItem(SESSION_TOKEN_KEY);
     document.getElementById("dashboardShell").style.display = "none";
@@ -485,10 +505,138 @@
       sec.classList.toggle("active", sec.id === `view-${viewName}`);
     });
 
+    if (viewName === "bookings") {
+      state.unreadBookingCount = 0;
+      updateUnreadBadge();
+    }
     if (viewName === "qr") {
       renderQrCodes();
     }
     closeMobileSidebar();
+  }
+
+  function updateAlertSoundButton() {
+    const btn = document.getElementById("alertSoundToggleBtn");
+    if (!btn) return;
+    btn.textContent = state.alertSoundEnabled ? "Live Alerts: On" : "Live Alerts: Muted";
+  }
+
+  function updateUnreadBadge() {
+    const badge = document.getElementById("newBookingsBadge");
+    if (!badge) return;
+    if (state.unreadBookingCount > 0) {
+      badge.textContent = String(state.unreadBookingCount);
+      badge.style.display = "inline-flex";
+    } else {
+      badge.style.display = "none";
+    }
+  }
+
+  function playBookingAlertChime() {
+    if (!state.alertSoundEnabled) return;
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const now = ctx.currentTime;
+      [880, 1174.66].forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, now + idx * 0.14);
+        gain.gain.setValueAtTime(0.001, now + idx * 0.14);
+        gain.gain.exponentialRampToValueAtTime(0.14, now + idx * 0.14 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.14 + 0.24);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + idx * 0.14);
+        osc.stop(now + idx * 0.14 + 0.26);
+      });
+      setTimeout(() => ctx.close().catch(() => {}), 700);
+    } catch {
+      // Ignore Web Audio autoplay blocks
+    }
+  }
+
+  function showLiveBookingBanner(newItems) {
+    const banner = document.getElementById("liveBookingBanner");
+    const textEl = document.getElementById("liveBookingBannerText");
+    if (!banner || !textEl || !newItems.length) return;
+    const latest = newItems[0];
+    const modeTag = latest.serviceLocation === "Home Service" ? "Home Service Booking" : "Online Booking";
+    if (newItems.length === 1) {
+      textEl.textContent = `New ${modeTag}: ${latest.refCode} — ${latest.customerName} (${latest.date} @ ${latest.timeSlot})`;
+    } else {
+      textEl.textContent = `${newItems.length} new bookings arrived! Latest: ${latest.refCode} — ${latest.customerName}`;
+    }
+    banner.style.display = "flex";
+  }
+
+  async function fetchShopSettings() {
+    if (!state.apiAvailable) return state.shopSettings;
+    try {
+      const res = await fetch("/api/settings", { cache: "no-store" });
+      if (res.ok) {
+        const data = await res.json();
+        if (data && data.settings) {
+          state.shopSettings = data.settings;
+          const sel = document.getElementById("slotCapacitySelect");
+          if (sel) sel.value = String(state.shopSettings.maxBookingsPerSlot || 3);
+        }
+      }
+    } catch {
+      // ignore
+    }
+    return state.shopSettings;
+  }
+
+  async function saveShopSettings(maxBookingsPerSlot) {
+    if (!state.apiAvailable || !isOwner()) return;
+    const res = await fetch("/api/settings", {
+      method: "PUT",
+      headers: authHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ maxBookingsPerSlot: Number(maxBookingsPerSlot) })
+    });
+    if (res.ok) {
+      const data = await res.json();
+      state.shopSettings = data.settings;
+      showToast(`Bay capacity updated to max ${state.shopSettings.maxBookingsPerSlot} vehicles per time slot.`);
+    }
+  }
+
+  function startLiveBookingPoller() {
+    stopLiveBookingPoller();
+    state.pollTimerId = setInterval(async () => {
+      if (!state.authenticatedRole || !state.apiAvailable) return;
+      try {
+        const latestList = await fetchBookings();
+        const incoming = latestList.filter((b) => b.refCode && !state.knownBookingRefs.has(b.refCode));
+        latestList.forEach((b) => {
+          if (b.refCode) state.knownBookingRefs.add(b.refCode);
+        });
+        if (incoming.length && state.pollerInitialized) {
+          state.bookings = latestList;
+          renderOverview();
+          renderBookingsTable();
+          if (state.activeView !== "bookings") {
+            state.unreadBookingCount += incoming.length;
+            updateUnreadBadge();
+          }
+          showLiveBookingBanner(incoming);
+          playBookingAlertChime();
+          showToast(`New booking received: ${incoming[0].refCode} (${incoming[0].customerName})`);
+        }
+      } catch {
+        // Ignore transient network hiccups during background poll
+      }
+    }, 25000);
+  }
+
+  function stopLiveBookingPoller() {
+    if (state.pollTimerId) {
+      clearInterval(state.pollTimerId);
+      state.pollTimerId = null;
+    }
   }
 
   function openMobileSidebar() {
@@ -515,10 +663,15 @@
       fetchFeedbacks(),
       fetchLivePricing(),
       fetchGalleryData(),
-      fetchSmsConfig()
+      fetchSmsConfig(),
+      fetchShopSettings()
     ]);
     state.bookings = bookings;
     state.feedbacks = feedbacks;
+    bookings.forEach((b) => {
+      if (b.refCode) state.knownBookingRefs.add(b.refCode);
+    });
+    state.pollerInitialized = true;
 
     renderOverview();
     renderBookingsTable();
@@ -554,12 +707,27 @@
   function renderOverview() {
     const today = todayIsoDate();
     const bookings = state.bookings;
+    const validBookings = bookings.filter((b) => b.status !== "Cancelled");
     const activeQueue = bookings.filter((b) => ["Pending", "Confirmed", "In Bay", "Ready"].includes(b.status));
-    const todayBookings = bookings.filter((b) => b.date === today);
-    const completed = bookings.filter((b) => b.status === "Completed");
-    const revenue = bookings
-      .filter((b) => b.status !== "Cancelled")
+    const todayBookings = validBookings.filter((b) => b.date === today);
+
+    const paidBookings = validBookings.filter((b) => b.paymentStatus === "Paid");
+    const unpaidBookings = validBookings.filter((b) => b.paymentStatus !== "Paid");
+    const todayPaidSales = paidBookings
+      .filter((b) => b.date === today || (b.paidAt && String(b.paidAt).slice(0, 10) === today))
       .reduce((sum, b) => sum + Number(b.estimatedTotal || 0), 0);
+    const totalCollected = paidBookings.reduce((sum, b) => sum + Number(b.estimatedTotal || 0), 0);
+    const totalUnpaid = unpaidBookings.reduce((sum, b) => sum + Number(b.estimatedTotal || 0), 0);
+
+    const cashTotal = paidBookings
+      .filter((b) => (b.paymentMethod || "Cash") === "Cash")
+      .reduce((sum, b) => sum + Number(b.estimatedTotal || 0), 0);
+    const digitalTotal = paidBookings
+      .filter((b) => ["GCash", "Maya", "Bank Transfer"].includes(b.paymentMethod))
+      .reduce((sum, b) => sum + Number(b.estimatedTotal || 0), 0);
+
+    const homeCount = validBookings.filter((b) => b.serviceLocation === "Home Service").length;
+    const shopCount = validBookings.length - homeCount;
     const fbStats = computeFeedbackStats(state.feedbacks);
 
     document.getElementById("overviewKpis").innerHTML = `
@@ -572,17 +740,42 @@
         <div class="kpi-label">Scheduled Today</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-val" style="color: var(--tone-green);">${completed.length}</div>
-        <div class="kpi-label">Completed Jobs</div>
+        <div class="kpi-val" style="color: var(--tone-green);">${formatPeso(todayPaidSales)}</div>
+        <div class="kpi-label">Today's Paid Sales</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-val" style="color: var(--tone-blue);">${formatPeso(revenue)}</div>
-        <div class="kpi-label">Est. Total Revenue</div>
+        <div class="kpi-val" style="color: var(--tone-blue);">${formatPeso(totalCollected)}</div>
+        <div class="kpi-label">Total Collected (${paidBookings.length} paid)</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-val" style="color: var(--tone-amber);">${fbStats.average} ★</div>
         <div class="kpi-label">Avg Rating (${fbStats.count} reviews)</div>
       </div>`;
+
+    const breakdownWrap = document.getElementById("overviewSalesBreakdown");
+    if (breakdownWrap) {
+      breakdownWrap.innerHTML = `
+        <div class="sales-mini-card">
+          <span class="sales-mini-label">Cash Collected</span>
+          <span class="sales-mini-val" style="color: var(--tone-green);">${formatPeso(cashTotal)}</span>
+          <span class="sales-mini-sub">Counter &amp; cash payments</span>
+        </div>
+        <div class="sales-mini-card">
+          <span class="sales-mini-label">GCash / Maya / Bank</span>
+          <span class="sales-mini-val" style="color: var(--tone-blue);">${formatPeso(digitalTotal)}</span>
+          <span class="sales-mini-sub">Cashless digital payments</span>
+        </div>
+        <div class="sales-mini-card">
+          <span class="sales-mini-label">Unpaid Balance</span>
+          <span class="sales-mini-val" style="color: var(--tone-amber);">${formatPeso(totalUnpaid)}</span>
+          <span class="sales-mini-sub">${unpaidBookings.length} active unpaid ${unpaidBookings.length === 1 ? "job" : "jobs"}</span>
+        </div>
+        <div class="sales-mini-card">
+          <span class="sales-mini-label">In-Shop vs Home</span>
+          <span class="sales-mini-val">${shopCount} / ${homeCount}</span>
+          <span class="sales-mini-sub">${shopCount} In-Shop • ${homeCount} Home Service</span>
+        </div>`;
+    }
 
     const queueBody = document.getElementById("overviewQueueBody");
     const statuses = ["Pending", "Confirmed", "In Bay", "Ready", "Completed", "Cancelled"];
@@ -592,8 +785,9 @@
     } else {
       queueBody.innerHTML = activeQueue
         .slice(0, 6)
-        .map(
-          (b) => `
+        .map((b) => {
+          const isPaid = b.paymentStatus === "Paid";
+          return `
           <tr>
             <td>
               <strong style="color: var(--tone-rose);">${escapeHtml(b.refCode)}</strong>
@@ -615,7 +809,13 @@
             <td>
               <div class="price-cell-admin">
                 <strong>${formatPeso(b.estimatedTotal)}</strong>
-                <button type="button" class="mini-action-btn" data-adjust-price="${escapeHtml(b.refCode)}">Adjust ₱</button>
+                <span class="pay-pill ${isPaid ? "paid" : "unpaid"}">
+                  ${isPaid ? `✓ Paid${b.paymentMethod ? " • " + escapeHtml(b.paymentMethod) : ""}` : "Unpaid"}
+                </span>
+                <div style="display:flex; gap:4px; flex-wrap:wrap; margin-top:2px;">
+                  <button type="button" class="mini-action-btn" data-record-pay="${escapeHtml(b.refCode)}">${isPaid ? "Edit Pay" : "Mark Paid"}</button>
+                  <button type="button" class="mini-action-btn" data-adjust-price="${escapeHtml(b.refCode)}">Adjust ₱</button>
+                </div>
               </div>
             </td>
             <td>
@@ -628,8 +828,8 @@
                 </button>
               </div>
             </td>
-          </tr>`
-        )
+          </tr>`;
+        })
         .join("");
     }
 
@@ -666,14 +866,17 @@
     const dateVal = document.getElementById("bookingDateFilter").value;
     const statusVal = document.getElementById("bookingStatusFilter").value;
     const locationVal = document.getElementById("bookingLocationFilter")?.value || "all";
+    const payVal = document.getElementById("bookingPaymentFilter")?.value || "all";
 
     return state.bookings.filter((b) => {
       if (statusVal !== "all" && b.status !== statusVal) return false;
       const bLoc = b.serviceLocation === "Home Service" ? "Home Service" : "In-Shop";
       if (locationVal !== "all" && bLoc !== locationVal) return false;
+      const bPay = b.paymentStatus === "Paid" ? "Paid" : "Unpaid";
+      if (payVal !== "all" && bPay !== payVal) return false;
       if (dateVal && b.date !== dateVal) return false;
       if (!search) return true;
-      const hay = `${b.refCode} ${b.customerName} ${b.customerPhone} ${b.vehicleModel} ${b.vehicleSizeLabel} ${b.serviceAddress || ""} ${bLoc}`.toLowerCase();
+      const hay = `${b.refCode} ${b.customerName} ${b.customerPhone} ${b.vehicleModel} ${b.vehicleSizeLabel} ${b.serviceAddress || ""} ${bLoc} ${bPay} ${b.paymentMethod || ""}`.toLowerCase();
       return hay.includes(search);
     });
   }
@@ -722,7 +925,13 @@
               <div class="price-cell-admin">
                 <strong>${formatPeso(b.estimatedTotal)}</strong>
                 ${b.priceAdjusted ? `<span style="font-size:0.7rem; color:var(--tone-amber);">Adjusted</span>` : ""}
-                <button type="button" class="mini-action-btn" data-adjust-price="${escapeHtml(b.refCode)}">Adjust ₱</button>
+                <span class="pay-pill ${b.paymentStatus === "Paid" ? "paid" : "unpaid"}">
+                  ${b.paymentStatus === "Paid" ? `✓ Paid${b.paymentMethod ? " • " + escapeHtml(b.paymentMethod) : ""}` : "Unpaid"}
+                </span>
+                <div style="display:flex; gap:4px; flex-wrap:wrap; margin-top:2px;">
+                  <button type="button" class="mini-action-btn" data-record-pay="${escapeHtml(b.refCode)}">${b.paymentStatus === "Paid" ? "Edit Pay" : "Mark Paid"}</button>
+                  <button type="button" class="mini-action-btn" data-adjust-price="${escapeHtml(b.refCode)}">Adjust ₱</button>
+                </div>
               </div>
             </td>
             <td>
@@ -1541,7 +1750,7 @@
       showToast("No bookings to export.");
       return;
     }
-    const headers = ["Ref Code", "Date", "Time Slot", "Service Location", "Home Address", "Customer Name", "Phone", "Vehicle Size", "Model/Plate", "Services", "Estimated Total (PHP)", "Status", "Notes"];
+    const headers = ["Ref Code", "Date", "Time Slot", "Service Location", "Home Address", "Customer Name", "Phone", "Vehicle Size", "Model/Plate", "Services", "Estimated Total (PHP)", "Payment Status", "Payment Method", "Status", "Notes"];
     const escapeCsv = (val) => `"${String(val ?? "").replace(/"/g, '""')}"`;
     const csvLines = [
       headers.map(escapeCsv).join(","),
@@ -1562,6 +1771,8 @@
           b.vehicleModel,
           (b.services || []).map((s) => s.name).join("; "),
           b.estimatedTotal,
+          b.paymentStatus === "Paid" ? "Paid" : "Unpaid",
+          b.paymentMethod || "",
           b.status,
           b.notes
         ]
@@ -1678,6 +1889,116 @@
       });
     }
 
+    const walkinPayStatusEl = document.getElementById("walkinPaymentStatus");
+    const walkinPayMethodGrp = document.getElementById("walkinPayMethodGroup");
+    if (walkinPayStatusEl && walkinPayMethodGrp) {
+      walkinPayStatusEl.addEventListener("change", () => {
+        walkinPayMethodGrp.style.display = walkinPayStatusEl.value === "Paid" ? "flex" : "none";
+      });
+    }
+
+    // Topbar Alert Sound Toggle & Live Banner Buttons
+    document.getElementById("alertSoundToggleBtn")?.addEventListener("click", () => {
+      state.alertSoundEnabled = !state.alertSoundEnabled;
+      localStorage.setItem("bae_alert_sound", state.alertSoundEnabled ? "on" : "off");
+      updateAlertSoundButton();
+      if (state.alertSoundEnabled) {
+        playBookingAlertChime();
+        showToast("Live booking alert sound enabled.");
+      } else {
+        showToast("Live booking alert sound muted.");
+      }
+    });
+
+    document.getElementById("viewLiveBookingBtn")?.addEventListener("click", () => {
+      const banner = document.getElementById("liveBookingBanner");
+      if (banner) banner.style.display = "none";
+      switchView("bookings");
+    });
+
+    document.getElementById("dismissLiveBookingBtn")?.addEventListener("click", () => {
+      const banner = document.getElementById("liveBookingBanner");
+      if (banner) banner.style.display = "none";
+    });
+
+    // Owner Bay Slot Capacity Selector
+    document.getElementById("slotCapacitySelect")?.addEventListener("change", (e) => {
+      saveShopSettings(e.target.value);
+    });
+
+    // Payment Checkout Modal helpers & handlers
+    function setPaymentModalMethod(method) {
+      const next = method || "Cash";
+      document.getElementById("payModalMethodInput").value = next;
+      document.querySelectorAll("#payMethodGrid [data-pay-method]").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.payMethod === next);
+      });
+    }
+
+    function openPaymentModal(booking) {
+      if (!booking) return;
+      state.activePaymentRef = booking.refCode;
+      document.getElementById("paymentModalMeta").textContent =
+        `${booking.refCode} • ${booking.customerName} • Total: ${formatPeso(booking.estimatedTotal)}`;
+      const statusEl = document.getElementById("payModalStatus");
+      statusEl.value = booking.paymentStatus === "Paid" ? "Paid" : "Paid";
+      setPaymentModalMethod(booking.paymentMethod || "Cash");
+      document.getElementById("payModalMethodWrap").style.display = "flex";
+      const markCompWrap = document.getElementById("payMarkCompletedWrap");
+      const markCompChk = document.getElementById("payMarkCompletedChk");
+      if (markCompWrap && markCompChk) {
+        const alreadyDone = booking.status === "Completed";
+        markCompWrap.style.display = alreadyDone ? "none" : "flex";
+        markCompChk.checked = !alreadyDone;
+      }
+      document.getElementById("paymentModal").classList.add("open");
+    }
+
+    document.getElementById("payModalStatus")?.addEventListener("change", (e) => {
+      const isPaid = e.target.value === "Paid";
+      document.getElementById("payModalMethodWrap").style.display = isPaid ? "flex" : "none";
+      const markWrap = document.getElementById("payMarkCompletedWrap");
+      if (markWrap) markWrap.style.display = isPaid ? "flex" : "none";
+    });
+
+    document.getElementById("payMethodGrid")?.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-pay-method]");
+      if (!btn) return;
+      setPaymentModalMethod(btn.dataset.payMethod);
+    });
+
+    document.getElementById("paymentModalForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const ref = state.activePaymentRef;
+      if (!ref) return;
+      const paymentStatus = document.getElementById("payModalStatus").value === "Paid" ? "Paid" : "Unpaid";
+      const paymentMethod = paymentStatus === "Paid" ? document.getElementById("payModalMethodInput").value : "";
+      const alsoComplete =
+        paymentStatus === "Paid" &&
+        document.getElementById("payMarkCompletedWrap")?.style.display !== "none" &&
+        document.getElementById("payMarkCompletedChk")?.checked;
+
+      const patchPayload = { paymentStatus, paymentMethod };
+      if (alsoComplete) patchPayload.status = "Completed";
+
+      await patchBookingRecord(ref, patchPayload);
+      const item = state.bookings.find((b) => b.refCode === ref);
+      if (item) {
+        item.paymentStatus = paymentStatus;
+        item.paymentMethod = paymentMethod;
+        if (paymentStatus === "Paid") item.paidAt = new Date().toISOString();
+        if (alsoComplete) item.status = "Completed";
+      }
+      document.getElementById("paymentModal").classList.remove("open");
+      renderOverview();
+      renderBookingsTable();
+      showToast(
+        paymentStatus === "Paid"
+          ? `${ref} marked Paid (${paymentMethod})${alsoComplete ? " & Completed" : ""}!`
+          : `${ref} marked Unpaid.`
+      );
+    });
+
     document.getElementById("walkinServicePicker").addEventListener("click", (e) => {
       const stepBtn = e.target.closest("[data-walkin-panel-id]");
       if (stepBtn) {
@@ -1749,6 +2070,9 @@
       }
 
       const refCode = generateRefCode();
+      state.knownBookingRefs.add(refCode);
+      const walkinPayStatus = document.getElementById("walkinPaymentStatus")?.value === "Paid" ? "Paid" : "Unpaid";
+      const walkinPayMethod = walkinPayStatus === "Paid" ? (document.getElementById("walkinPaymentMethod")?.value || "Cash") : "";
       const submitBtn = document.getElementById("submitWalkinBtn");
       submitBtn.disabled = true;
       submitBtn.textContent = "Adding...";
@@ -1769,7 +2093,9 @@
         notes: notes || `Logged by ${isOwner() ? "Owner" : "Staff"}`,
         services: selectedServices,
         estimatedTotal: total,
-        status
+        status,
+        paymentStatus: walkinPayStatus,
+        paymentMethod: walkinPayMethod
       });
 
       submitBtn.disabled = false;
@@ -1779,6 +2105,7 @@
       e.target.reset();
       if (walkinAddrGroup) walkinAddrGroup.style.display = "none";
       if (walkinWashGroup) walkinWashGroup.style.display = "none";
+      if (walkinPayMethodGrp) walkinPayMethodGrp.style.display = "none";
       state.walkinSelectedIds.clear();
       state.walkinPanelQty = {};
       state.walkinVehicleSizeId = "small";
@@ -1794,12 +2121,15 @@
     document.getElementById("bookingDateFilter").addEventListener("change", renderBookingsTable);
     document.getElementById("bookingStatusFilter").addEventListener("change", renderBookingsTable);
     document.getElementById("bookingLocationFilter")?.addEventListener("change", renderBookingsTable);
+    document.getElementById("bookingPaymentFilter")?.addEventListener("change", renderBookingsTable);
     document.getElementById("clearBookingFiltersBtn").addEventListener("click", () => {
       document.getElementById("bookingSearch").value = "";
       document.getElementById("bookingDateFilter").value = "";
       document.getElementById("bookingStatusFilter").value = "all";
       const locFilter = document.getElementById("bookingLocationFilter");
       if (locFilter) locFilter.value = "all";
+      const payFilter = document.getElementById("bookingPaymentFilter");
+      if (payFilter) payFilter.value = "all";
       renderBookingsTable();
     });
     document.getElementById("exportCsvBtn").addEventListener("click", exportBookingsCsv);
@@ -1839,6 +2169,12 @@
       if (smsBtn) {
         const b = state.bookings.find((x) => x.refCode === smsBtn.dataset.smsPing);
         openSmsModal(b);
+        return;
+      }
+      const payBtn = e.target.closest("[data-record-pay]");
+      if (payBtn) {
+        const b = state.bookings.find((x) => x.refCode === payBtn.dataset.recordPay);
+        openPaymentModal(b);
         return;
       }
       const adjBtn = e.target.closest("[data-adjust-price]");

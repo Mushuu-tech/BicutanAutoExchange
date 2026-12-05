@@ -23,6 +23,7 @@ const BOOKINGS_FILE = path.join(DATA_DIR, "bookings.json");
 const FEEDBACKS_FILE = path.join(DATA_DIR, "feedbacks.json");
 const PRICING_FILE = path.join(DATA_DIR, "pricing.json");
 const SMS_CONFIG_FILE = path.join(DATA_DIR, "sms-config.json");
+const SHOP_SETTINGS_FILE = path.join(DATA_DIR, "shop-settings.json");
 const GALLERY_FILE = path.join(DATA_DIR, "gallery.json");
 const UPLOADS_DIR = path.join(PUBLIC_DIR, "assets", "gallery", "uploads");
 
@@ -75,6 +76,8 @@ function ensureDataStore() {
         ],
         estimatedTotal: 1700,
         status: "In Bay",
+        paymentStatus: "Unpaid",
+        paymentMethod: "",
         createdAt: new Date().toISOString()
       },
       {
@@ -94,6 +97,8 @@ function ensureDataStore() {
         ],
         estimatedTotal: 10999,
         status: "Confirmed",
+        paymentStatus: "Unpaid",
+        paymentMethod: "",
         createdAt: new Date().toISOString()
       }
     ];
@@ -164,6 +169,27 @@ function computeFeedbackStats(list) {
     average: count ? Number((sum / count).toFixed(1)) : 0,
     breakdown
   };
+}
+
+function readShopSettings() {
+  ensureDataStore();
+  const defaults = { maxBookingsPerSlot: 3 };
+  if (!fs.existsSync(SHOP_SETTINGS_FILE)) return defaults;
+  try {
+    const parsed = JSON.parse(fs.readFileSync(SHOP_SETTINGS_FILE, "utf8"));
+    const max = Math.min(10, Math.max(1, Math.round(Number(parsed.maxBookingsPerSlot) || 3)));
+    return { maxBookingsPerSlot: max };
+  } catch {
+    return defaults;
+  }
+}
+
+function writeShopSettings(settings) {
+  ensureDataStore();
+  const max = Math.min(10, Math.max(1, Math.round(Number(settings.maxBookingsPerSlot) || 3)));
+  const clean = { maxBookingsPerSlot: max };
+  fs.writeFileSync(SHOP_SETTINGS_FILE, JSON.stringify(clean, null, 2), "utf8");
+  return clean;
 }
 
 function readSmsConfig() {
@@ -506,6 +532,36 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 200, { bookings: readJsonArray(BOOKINGS_FILE) });
   }
 
+  if (req.method === "GET" && pathname === "/api/settings") {
+    return sendJson(res, 200, { settings: readShopSettings() });
+  }
+
+  if (req.method === "PUT" && pathname === "/api/settings") {
+    if (!requireAuth(req, res, "owner")) return;
+    try {
+      const body = await parseBody(req);
+      const saved = writeShopSettings(body || {});
+      return sendJson(res, 200, { settings: saved });
+    } catch (err) {
+      return sendJson(res, 400, { error: err.message });
+    }
+  }
+
+  if (req.method === "GET" && pathname === "/api/bookings/availability") {
+    const date = String(parsedUrl.searchParams.get("date") || "").trim();
+    const { maxBookingsPerSlot } = readShopSettings();
+    const bookings = readJsonArray(BOOKINGS_FILE);
+    const counts = {};
+    bookings.forEach((b) => {
+      if (date && b.date !== date) return;
+      if (b.status === "Cancelled") return;
+      const slot = String(b.timeSlot || "").trim();
+      if (!slot) return;
+      counts[slot] = (counts[slot] || 0) + 1;
+    });
+    return sendJson(res, 200, { date, maxPerSlot: maxBookingsPerSlot, counts });
+  }
+
   if (req.method === "GET" && pathname === "/api/bookings/lookup") {
     const q = (parsedUrl.searchParams.get("q") || "").trim().toLowerCase();
     if (!q) return sendJson(res, 200, { bookings: [] });
@@ -537,6 +593,31 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 400, { error: "Home service address is required" });
       }
 
+      const bookings = readJsonArray(BOOKINGS_FILE);
+      const session = getSessionFromReq(req);
+      const isStaffEntry = Boolean(session);
+      const slot = String(body.timeSlot || "09:30 AM");
+
+      // Prevent customer online double-booking past bay capacity (staff walk-ins can override)
+      if (!isStaffEntry) {
+        const { maxBookingsPerSlot } = readShopSettings();
+        const slotCount = bookings.filter(
+          (b) => b.date === String(body.date) && b.timeSlot === slot && b.status !== "Cancelled"
+        ).length;
+        if (slotCount >= maxBookingsPerSlot) {
+          return sendJson(res, 409, {
+            error: `The ${slot} time slot is already full for ${body.date}. Please choose another available slot.`
+          });
+        }
+      }
+
+      const validMethods = ["Cash", "GCash", "Maya", "Bank Transfer"];
+      const paymentStatus = isStaffEntry && body.paymentStatus === "Paid" ? "Paid" : "Unpaid";
+      const paymentMethod =
+        paymentStatus === "Paid" && validMethods.includes(String(body.paymentMethod || ""))
+          ? String(body.paymentMethod)
+          : "";
+
       const refCode =
         body.refCode ||
         `BAE-${String(new Date().getFullYear()).slice(-2)}${String(new Date().getMonth() + 1).padStart(2, "0")}-${Math.floor(1000 + Math.random() * 9000)}`;
@@ -550,7 +631,7 @@ const server = http.createServer(async (req, res) => {
         vehicleSizeLabel: String(body.vehicleSizeLabel || "Small Hatchback"),
         vehicleModel: String(body.vehicleModel || "").trim(),
         date: String(body.date),
-        timeSlot: String(body.timeSlot || "09:30 AM"),
+        timeSlot: slot,
         serviceLocation,
         serviceAddress,
         serviceLandmark,
@@ -560,10 +641,12 @@ const server = http.createServer(async (req, res) => {
         services: Array.isArray(body.services) ? body.services : [],
         estimatedTotal: Number(body.estimatedTotal || 0),
         status: String(body.status || "Pending"),
+        paymentStatus,
+        paymentMethod,
+        paidAt: paymentStatus === "Paid" ? new Date().toISOString() : null,
         createdAt: new Date().toISOString()
       };
 
-      const bookings = readJsonArray(BOOKINGS_FILE);
       bookings.unshift(newBooking);
       writeJsonArray(BOOKINGS_FILE, bookings);
       return sendJson(res, 201, { booking: newBooking });
@@ -592,6 +675,25 @@ const server = http.createServer(async (req, res) => {
       if (body.smsNotified !== undefined) {
         target.smsNotified = Boolean(body.smsNotified);
         if (target.smsNotified) target.smsNotifiedAt = new Date().toISOString();
+      }
+      if (body.paymentStatus !== undefined) {
+        const nextPay = body.paymentStatus === "Paid" ? "Paid" : "Unpaid";
+        target.paymentStatus = nextPay;
+        if (nextPay === "Paid") {
+          const validMethods = ["Cash", "GCash", "Maya", "Bank Transfer"];
+          target.paymentMethod = validMethods.includes(String(body.paymentMethod || ""))
+            ? String(body.paymentMethod)
+            : target.paymentMethod || "Cash";
+          if (!target.paidAt) target.paidAt = new Date().toISOString();
+        } else {
+          target.paymentMethod = "";
+          target.paidAt = null;
+        }
+      } else if (body.paymentMethod !== undefined && target.paymentStatus === "Paid") {
+        const validMethods = ["Cash", "GCash", "Maya", "Bank Transfer"];
+        if (validMethods.includes(String(body.paymentMethod))) {
+          target.paymentMethod = String(body.paymentMethod);
+        }
       }
 
       let smsResult = null;

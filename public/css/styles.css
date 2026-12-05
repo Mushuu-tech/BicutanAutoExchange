@@ -4009,3 +4009,36 @@ button {
     max-width: 150px;
   }
 }
+
+
+/* Smart Time Slot Availability (Remaining / Passed / Full) */
+.slot-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 8px 6px;
+}
+
+.slot-meta {
+  font-size: 0.65rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  letter-spacing: 0.02em;
+}
+
+.slot-btn.active .slot-meta {
+  color: #ffe4e6;
+}
+
+.slot-btn.disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+.slot-btn.full .slot-meta {
+  color: var(--tone-rose);
+  font-weight: 800;
+}

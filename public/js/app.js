@@ -21,6 +21,7 @@
       "panel-buffing": 0
     },
     selectedTimeSlot: CONFIG.hours.slots[2] || "09:30 AM",
+    slotAvailability: { date: "", maxPerSlot: 3, counts: {} },
     serviceLocation: "In-Shop",
     homeWashType: "Standard (Water & Power)",
     apiAvailable: false,
@@ -266,18 +267,17 @@
 
   async function createBookingRecord(payload) {
     if (state.apiAvailable) {
-      try {
-        const res = await fetch("/api/bookings", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload)
-        });
-        if (res.ok) {
-          const data = await res.json();
-          return data.booking;
-        }
-      } catch {
-        // Fallback to local
+      const res = await fetch("/api/bookings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) return data.booking;
+      if (res.status === 400 || res.status === 409) {
+        const err = new Error(data.error || "Unable to complete booking.");
+        err.status = res.status;
+        throw err;
       }
     }
     const booking = {
@@ -285,12 +285,64 @@
       id: payload.refCode || generateRefCode(),
       refCode: payload.refCode || generateRefCode(),
       status: payload.status || "Pending",
+      paymentStatus: "Unpaid",
+      paymentMethod: "",
       createdAt: new Date().toISOString()
     };
     const existing = readLocalBookings();
     existing.unshift(booking);
     writeLocalBookings(existing);
     return booking;
+  }
+
+  function parseSlotMinutes(slotStr) {
+    const m = String(slotStr || "").trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+    if (!m) return null;
+    let h = Number(m[1]);
+    const mins = Number(m[2]);
+    const meridiem = m[3].toUpperCase();
+    if (meridiem === "PM" && h !== 12) h += 12;
+    if (meridiem === "AM" && h === 12) h = 0;
+    return h * 60 + mins;
+  }
+
+  function isSlotPassed(dateStr, slotStr) {
+    if (!dateStr) return false;
+    const today = todayIsoDate();
+    if (dateStr < today) return true;
+    if (dateStr > today) return false;
+    const slotMins = parseSlotMinutes(slotStr);
+    if (slotMins === null) return false;
+    const now = new Date();
+    const nowMins = now.getHours() * 60 + now.getMinutes();
+    return nowMins >= slotMins - 10;
+  }
+
+  async function fetchSlotAvailability(dateStr) {
+    const targetDate = dateStr || document.getElementById("bookingDate")?.value || todayIsoDate();
+    if (state.apiAvailable) {
+      try {
+        const res = await fetch(`/api/bookings/availability?date=${encodeURIComponent(targetDate)}`, { cache: "no-store" });
+        if (res.ok) {
+          const data = await res.json();
+          state.slotAvailability = {
+            date: targetDate,
+            maxPerSlot: Number(data.maxPerSlot || 3),
+            counts: data.counts || {}
+          };
+          return state.slotAvailability;
+        }
+      } catch {
+        // Fallback to local calculation below
+      }
+    }
+    const counts = {};
+    readLocalBookings().forEach((b) => {
+      if (b.date !== targetDate || b.status === "Cancelled") return;
+      counts[b.timeSlot] = (counts[b.timeSlot] || 0) + 1;
+    });
+    state.slotAvailability = { date: targetDate, maxPerSlot: 3, counts };
+    return state.slotAvailability;
   }
 
   async function updateBookingStatus(refCode, newStatus) {
@@ -922,15 +974,42 @@
 
   function renderTimeSlots() {
     const grid = document.getElementById("timeSlotsGrid");
-    grid.innerHTML = CONFIG.hours.slots
-      .map(
-        (slot) => `
+    const dateVal = document.getElementById("bookingDate")?.value || todayIsoDate();
+    const maxPerSlot = Number(state.slotAvailability.maxPerSlot || 3);
+    const counts = state.slotAvailability.date === dateVal ? state.slotAvailability.counts || {} : {};
+
+    const slotStates = CONFIG.hours.slots.map((slot) => {
+      const passed = isSlotPassed(dateVal, slot);
+      const booked = Number(counts[slot] || 0);
+      const remaining = Math.max(0, maxPerSlot - booked);
+      const full = remaining === 0;
+      const disabled = passed || full;
+      return { slot, passed, booked, remaining, full, disabled };
+    });
+
+    // Auto-pick first available slot if current selection is passed or full
+    const currentState = slotStates.find((s) => s.slot === state.selectedTimeSlot);
+    if (!currentState || currentState.disabled) {
+      const firstOpen = slotStates.find((s) => !s.disabled);
+      state.selectedTimeSlot = firstOpen ? firstOpen.slot : "";
+    }
+
+    grid.innerHTML = slotStates
+      .map((s) => {
+        const metaText = s.passed
+          ? "Passed"
+          : s.full
+          ? "FULL"
+          : `${s.remaining} ${s.remaining === 1 ? "slot" : "slots"}`;
+        return `
         <button type="button"
-          class="slot-btn ${slot === state.selectedTimeSlot ? "active" : ""}"
-          data-slot="${escapeHtml(slot)}">
-          ${escapeHtml(slot)}
-        </button>`
-      )
+          class="slot-btn ${s.slot === state.selectedTimeSlot && !s.disabled ? "active" : ""} ${s.disabled ? "disabled" : ""} ${s.full && !s.passed ? "full" : ""}"
+          data-slot="${escapeHtml(s.slot)}"
+          ${s.disabled ? "disabled aria-disabled=\"true\"" : ""}>
+          <span>${escapeHtml(s.slot)}</span>
+          <span class="slot-meta">${metaText}</span>
+        </button>`;
+      })
       .join("");
     document.getElementById("selectedTimeSlot").value = state.selectedTimeSlot;
   }
@@ -1663,10 +1742,16 @@
       });
     }
 
+    // Preferred Date change -> reload live time slot availability
+    document.getElementById("bookingDate").addEventListener("change", async (e) => {
+      await fetchSlotAvailability(e.target.value);
+      renderTimeSlots();
+    });
+
     // Time slot buttons
     document.getElementById("timeSlotsGrid").addEventListener("click", (e) => {
       const btn = e.target.closest("[data-slot]");
-      if (!btn) return;
+      if (!btn || btn.disabled) return;
       state.selectedTimeSlot = btn.dataset.slot;
       renderTimeSlots();
     });
@@ -1693,6 +1778,12 @@
 
       if (!name || !phone || !date) {
         showToast("Please fill in your Name, Mobile Number, and Preferred Date.");
+        return;
+      }
+
+      if (!timeSlot) {
+        showToast("No available time slots left for this date. Please select another date.");
+        document.getElementById("bookingDate")?.focus();
         return;
       }
 
@@ -1731,7 +1822,18 @@
         status: "Pending"
       };
 
-      const saved = await createBookingRecord(payload);
+      let saved;
+      try {
+        saved = await createBookingRecord(payload);
+      } catch (err) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = "Confirm Booking";
+        showToast(err.message || "Could not confirm booking. Please choose another time slot.");
+        await fetchSlotAvailability(date);
+        renderTimeSlots();
+        return;
+      }
+
       submitBtn.disabled = false;
       submitBtn.textContent = "Confirm Booking";
 
@@ -1749,6 +1851,7 @@
       setHomeWashType("Standard (Water & Power)");
       setServiceLocationMode("In-Shop");
 
+      await fetchSlotAvailability(todayIsoDate());
       renderTimeSlots();
       renderAllDynamicSections();
     });
@@ -2158,6 +2261,8 @@
 
     await detectApi();
     await loadLivePricing();
+    await fetchSlotAvailability(dateInput.value);
+    renderTimeSlots();
     updateHeroStartingRates();
     renderAllDynamicSections();
     await loadAndRenderReviews();
