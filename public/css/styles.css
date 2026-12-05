@@ -2464,11 +2464,24 @@ button {
 }
 
 .ba-caption {
-  padding: 16px 20px;
+  padding: 16px 20px 18px;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  flex-direction: column-reverse;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 10px;
+  flex: 1;
+}
+
+.ba-caption > div {
+  width: 100%;
+  min-width: 0;
+}
+
+.ba-caption > span,
+.ba-caption > .service-badge {
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .ba-caption h3 {
@@ -2478,12 +2491,23 @@ button {
   font-style: italic;
   text-transform: uppercase;
   line-height: 1.1;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  min-height: 2.2em;
 }
 
 .ba-caption p {
   font-size: 0.82rem;
+  line-height: 1.5;
   color: var(--text-muted);
-  margin-top: 3px;
+  margin-top: 6px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  min-height: 3em;
 }
 
 .shop-gallery-grid {
