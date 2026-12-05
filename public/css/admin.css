@@ -869,3 +869,81 @@
 [data-theme="light"] .sidebar-backdrop {
   background: rgba(15, 23, 42, 0.45);
 }
+
+
+/* Per-Panel Quantity Stepper inside Walk-In Service Picker */
+.walkin-panel-chip {
+  cursor: default;
+  gap: 10px;
+}
+
+.walkin-panel-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.walkin-panel-rate {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.walkin-panel-chip.selected .walkin-panel-rate {
+  color: #ffe4e6;
+}
+
+.walkin-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.walkin-step-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
+  font-size: 1rem;
+  font-weight: 800;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  transition: all var(--transition);
+}
+
+.walkin-step-btn:hover {
+  background: var(--crimson-bright);
+  border-color: var(--crimson-bright);
+  color: #ffffff;
+}
+
+.walkin-panel-chip.selected .walkin-step-btn {
+  background: rgba(255, 255, 255, 0.2);
+  border-color: rgba(255, 255, 255, 0.35);
+  color: #ffffff;
+}
+
+.walkin-panel-chip.selected .walkin-step-btn:hover {
+  background: rgba(255, 255, 255, 0.34);
+}
+
+.walkin-step-qty {
+  min-width: 18px;
+  text-align: center;
+  font-weight: 800;
+  font-size: 0.84rem;
+}
+
+[data-theme="light"] .walkin-step-btn {
+  background: rgba(15, 23, 42, 0.06);
+}
+
+[data-theme="light"] .walkin-panel-chip.selected .walkin-step-btn {
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}

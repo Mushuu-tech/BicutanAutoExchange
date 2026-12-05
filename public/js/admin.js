@@ -38,6 +38,7 @@
     feedbacks: [],
     gallery: { beforeAfter: [], showcase: [] },
     walkinSelectedIds: new Set(),
+    walkinPanelQty: {},
     walkinVehicleSizeId: "small",
     smsConfig: {
       enabled: false,
@@ -1110,9 +1111,11 @@
         })),
         ...DATA.perPanelAddons.map((a) => ({
           id: `panel-${a.id}`,
+          baseName: a.name,
           name: `${a.name} (1 Panel)`,
           category: "Per Panel",
-          price: Number(a.price || 0)
+          price: Number(a.price || 0),
+          isPerPanel: true
         }))
       ]
     });
@@ -1143,10 +1146,13 @@
     const groups = buildWalkinCatalog();
     const allItems = groups.flatMap((g) => g.items);
 
-    // Drop any selected IDs that don't belong to current vehicle mode (e.g., car <-> moto switch)
+    // Drop any selected IDs / panel quantities that don't belong to current vehicle mode (e.g., car <-> moto switch)
     const validIds = new Set(allItems.map((i) => i.id));
     Array.from(state.walkinSelectedIds).forEach((id) => {
       if (!validIds.has(id)) state.walkinSelectedIds.delete(id);
+    });
+    Object.keys(state.walkinPanelQty).forEach((id) => {
+      if (!validIds.has(id)) delete state.walkinPanelQty[id];
     });
 
     pickerWrap.innerHTML = groups
@@ -1157,6 +1163,22 @@
           <div class="walkin-chips-grid">
             ${g.items
               .map((item) => {
+                if (item.isPerPanel) {
+                  const qty = Math.max(0, Number(state.walkinPanelQty[item.id] || 0));
+                  const linePrice = qty > 0 ? item.price * qty : item.price;
+                  return `
+                    <div class="walkin-svc-chip walkin-panel-chip ${qty > 0 ? "selected" : ""}">
+                      <div class="walkin-panel-info">
+                        <span>${qty > 0 ? "✓ " : ""}${escapeHtml(item.baseName)}</span>
+                        <small class="walkin-panel-rate">${qty > 0 ? `${formatPeso(linePrice)} (${qty} ${qty === 1 ? "panel" : "panels"})` : `${formatPeso(item.price)} / panel`}</small>
+                      </div>
+                      <div class="walkin-stepper">
+                        <button type="button" class="walkin-step-btn" data-walkin-panel-id="${escapeHtml(item.id)}" data-walkin-panel-delta="-1" aria-label="Decrease ${escapeHtml(item.baseName)} panels">−</button>
+                        <span class="walkin-step-qty">${qty}</span>
+                        <button type="button" class="walkin-step-btn" data-walkin-panel-id="${escapeHtml(item.id)}" data-walkin-panel-delta="1" aria-label="Increase ${escapeHtml(item.baseName)} panels">+</button>
+                      </div>
+                    </div>`;
+                }
                 const selected = state.walkinSelectedIds.has(item.id);
                 return `
                   <button type="button"
@@ -1172,8 +1194,24 @@
       )
       .join("");
 
-    // Update summary & auto-calculated total
-    const selectedItems = allItems.filter((i) => state.walkinSelectedIds.has(i.id));
+    // Update summary & auto-calculated total (regular selections + per-panel quantities)
+    const selectedItems = [];
+    allItems.forEach((item) => {
+      if (item.isPerPanel) {
+        const qty = Math.max(0, Number(state.walkinPanelQty[item.id] || 0));
+        if (qty > 0) {
+          selectedItems.push({
+            id: item.id,
+            name: `${item.baseName} (${qty} ${qty === 1 ? "Panel" : "Panels"})`,
+            category: item.category,
+            price: item.price * qty
+          });
+        }
+      } else if (state.walkinSelectedIds.has(item.id)) {
+        selectedItems.push(item);
+      }
+    });
+
     document.getElementById("walkinSelectedCount").textContent = String(selectedItems.length);
     const listEl = document.getElementById("walkinSelectedList");
     if (!selectedItems.length) {
@@ -1514,6 +1552,18 @@
     }
 
     document.getElementById("walkinServicePicker").addEventListener("click", (e) => {
+      const stepBtn = e.target.closest("[data-walkin-panel-id]");
+      if (stepBtn) {
+        const pid = stepBtn.dataset.walkinPanelId;
+        const delta = Number(stepBtn.dataset.walkinPanelDelta || 0);
+        const cur = Math.max(0, Number(state.walkinPanelQty[pid] || 0));
+        const next = Math.min(20, Math.max(0, cur + delta));
+        if (next === 0) delete state.walkinPanelQty[pid];
+        else state.walkinPanelQty[pid] = next;
+        renderWalkinSection();
+        return;
+      }
+
       const chip = e.target.closest("[data-walkin-svc-id]");
       if (!chip) return;
       const id = chip.dataset.walkinSvcId;
@@ -1527,6 +1577,7 @@
 
     document.getElementById("walkinClearServicesBtn").addEventListener("click", () => {
       state.walkinSelectedIds.clear();
+      state.walkinPanelQty = {};
       renderWalkinSection();
     });
 
@@ -1552,9 +1603,22 @@
       }
 
       const catalogItems = buildWalkinCatalog().flatMap((g) => g.items);
-      const selectedServices = catalogItems
-        .filter((i) => state.walkinSelectedIds.has(i.id))
-        .map((i) => ({ name: i.name, category: i.category, detail: sizeLabel, price: i.price }));
+      const selectedServices = [];
+      catalogItems.forEach((i) => {
+        if (i.isPerPanel) {
+          const qty = Math.max(0, Number(state.walkinPanelQty[i.id] || 0));
+          if (qty > 0) {
+            selectedServices.push({
+              name: `${i.baseName} (${qty} ${qty === 1 ? "Panel" : "Panels"})`,
+              category: i.category,
+              detail: sizeLabel,
+              price: i.price * qty
+            });
+          }
+        } else if (state.walkinSelectedIds.has(i.id)) {
+          selectedServices.push({ name: i.name, category: i.category, detail: sizeLabel, price: i.price });
+        }
+      });
 
       if (customSvc) {
         selectedServices.push({ name: customSvc, category: "Custom Walk-In", detail: sizeLabel, price: 0 });
@@ -1595,6 +1659,7 @@
       if (walkinAddrGroup) walkinAddrGroup.style.display = "none";
       if (walkinWashGroup) walkinWashGroup.style.display = "none";
       state.walkinSelectedIds.clear();
+      state.walkinPanelQty = {};
       state.walkinVehicleSizeId = "small";
       renderWalkinSection();
 
