@@ -347,7 +347,7 @@ window.BAE_PRICING = {
       id: "moto-400-above-wash",
       category: "400cc Above",
       label: "Big Bike Wash (400cc Above)",
-      examples: "Ninja 400, Dominar 400, Z900, Rebel 500, BMW GS",
+      examples: "Ninja 400, Dominar 400, Z900, Rebel 500, Versys 1000, Speed 400",
       washPrice: 100,
       withWaxPrice: 150
     }
