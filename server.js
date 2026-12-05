@@ -1,0 +1,795 @@
+/**
+ * Bicutan Auto Exchange — Carwash & Detailing
+ * Zero-Dependency Production Web Server, Booking API & QR Feedback API
+ *
+ * Run with: node server.js
+ */
+const http = require("http");
+const https = require("https");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const { URL } = require("url");
+
+const PORT = Number(process.env.PORT) || 3000;
+const PUBLIC_DIR = path.join(__dirname, "public");
+const DATA_DIR = path.join(__dirname, "data");
+const BOOKINGS_FILE = path.join(DATA_DIR, "bookings.json");
+const FEEDBACKS_FILE = path.join(DATA_DIR, "feedbacks.json");
+const PRICING_FILE = path.join(DATA_DIR, "pricing.json");
+const SMS_CONFIG_FILE = path.join(DATA_DIR, "sms-config.json");
+const GALLERY_FILE = path.join(DATA_DIR, "gallery.json");
+const UPLOADS_DIR = path.join(PUBLIC_DIR, "assets", "gallery", "uploads");
+
+const MIME_TYPES = {
+  ".html": "text/html; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".js": "application/javascript; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".png": "image/png",
+  ".webp": "image/webp",
+  ".svg": "image/svg+xml",
+  ".ico": "image/x-icon"
+};
+
+function getLocalLanIp() {
+  const interfaces = os.networkInterfaces();
+  for (const name of Object.keys(interfaces)) {
+    for (const iface of interfaces[name] || []) {
+      if (iface.family === "IPv4" && !iface.internal) {
+        return iface.address;
+      }
+    }
+  }
+  return null;
+}
+
+function ensureDataStore() {
+  if (!fs.existsSync(DATA_DIR)) {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+  }
+  if (!fs.existsSync(BOOKINGS_FILE)) {
+    const sampleBookings = [
+      {
+        id: "BAE-2612-1042",
+        refCode: "BAE-2612-1042",
+        customerName: "Mark Santos",
+        customerPhone: "0917 845 2291",
+        vehicleSizeId: "xlarge",
+        vehicleSizeLabel: "X Large Midsize SUV (XL)",
+        vehicleModel: "Toyota Fortuner • NGA 4821",
+        date: new Date().toISOString().slice(0, 10),
+        timeSlot: "09:30 AM",
+        visitType: "Wait at Lounge",
+        notes: "Please check windshield watermarks.",
+        services: [
+          { name: "Hand Wax", category: "Express Service", detail: "X Large Midsize SUV (XL)", price: 700 },
+          { name: "Glass Acid Rain Removal", category: "Express Service", detail: "X Large Midsize SUV (XL)", price: 1000 }
+        ],
+        estimatedTotal: 1700,
+        status: "In Bay",
+        createdAt: new Date().toISOString()
+      },
+      {
+        id: "BAE-2612-1089",
+        refCode: "BAE-2612-1089",
+        customerName: "Clarisse Reyes",
+        customerPhone: "0918 332 9014",
+        vehicleSizeId: "medium",
+        vehicleSizeLabel: "Medium Subcompact Sedan (M)",
+        vehicleModel: "Honda City • DAB 7102",
+        date: new Date().toISOString().slice(0, 10),
+        timeSlot: "01:00 PM",
+        visitType: "Drop-off & Pick up Later",
+        notes: "Full detailing package inquiry confirmed.",
+        services: [
+          { name: "Full Detailing Package", category: "Detailing Package", detail: "MEDIUM Size Tier", price: 10999 }
+        ],
+        estimatedTotal: 10999,
+        status: "Confirmed",
+        createdAt: new Date().toISOString()
+      }
+    ];
+    fs.writeFileSync(BOOKINGS_FILE, JSON.stringify(sampleBookings, null, 2), "utf8");
+  }
+
+  if (!fs.existsSync(FEEDBACKS_FILE)) {
+    const sampleFeedbacks = [
+      {
+        id: "FB-1001",
+        customerName: "Paolo Mendoza",
+        rating: 5,
+        services: ["Full Detailing Package", "Back to Zero"],
+        vehicleType: "Midsize SUV",
+        comment: "My Fortuner came out spotless! The interior looks brand new again and the ceramic coating gloss is incredible. Totally worth it!",
+        createdAt: new Date(Date.now() - 86400000 * 3).toISOString()
+      },
+      {
+        id: "FB-1002",
+        customerName: "Jennica Cruz",
+        rating: 5,
+        services: ["Hand Wax (Free Wash)", "Glass Acid Rain Removal"],
+        vehicleType: "Subcompact Sedan",
+        comment: "Removed every acid rain watermark on my Vios windshield. Friendly staff and fast, thorough work.",
+        createdAt: new Date(Date.now() - 86400000 * 2).toISOString()
+      },
+      {
+        id: "FB-1003",
+        customerName: "Carlo Villanueva",
+        rating: 5,
+        services: ["Motorcycle Wash (350cc Below) + Wax"],
+        vehicleType: "Motorcycle",
+        comment: "Only ₱130 for a wash with wax on my NMAX! Very careful with the fairings and cleaned the underside thoroughly.",
+        createdAt: new Date(Date.now() - 86400000).toISOString()
+      }
+    ];
+    fs.writeFileSync(FEEDBACKS_FILE, JSON.stringify(sampleFeedbacks, null, 2), "utf8");
+  }
+}
+
+function readJsonArray(filePath) {
+  ensureDataStore();
+  try {
+    const raw = fs.readFileSync(filePath, "utf8");
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeJsonArray(filePath, list) {
+  ensureDataStore();
+  fs.writeFileSync(filePath, JSON.stringify(list, null, 2), "utf8");
+}
+
+function computeFeedbackStats(list) {
+  const count = list.length;
+  const breakdown = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+  let sum = 0;
+  for (const item of list) {
+    const r = Math.min(5, Math.max(1, Math.round(Number(item.rating) || 5)));
+    breakdown[r] += 1;
+    sum += r;
+  }
+  return {
+    count,
+    average: count ? Number((sum / count).toFixed(1)) : 0,
+    breakdown
+  };
+}
+
+function readSmsConfig() {
+  ensureDataStore();
+  const defaults = {
+    enabled: false,
+    provider: "semaphore",
+    apiKey: "",
+    senderName: "BicutanAuto",
+    autoSendOnReady: true,
+    messageTemplate:
+      "Hi {name}! Your vehicle ({vehicle}) is READY FOR PICKUP at Bicutan Auto Exchange (SM City Bicutan Bldg. A). Ref: {refCode} | Total: {total}. Thank you!"
+  };
+  if (!fs.existsSync(SMS_CONFIG_FILE)) return defaults;
+  try {
+    return { ...defaults, ...JSON.parse(fs.readFileSync(SMS_CONFIG_FILE, "utf8")) };
+  } catch {
+    return defaults;
+  }
+}
+
+function writeSmsConfig(cfg) {
+  ensureDataStore();
+  fs.writeFileSync(SMS_CONFIG_FILE, JSON.stringify(cfg, null, 2), "utf8");
+}
+
+function normalizePhPhone(raw) {
+  const digits = String(raw || "").replace(/\D/g, "");
+  if (!digits) return "";
+  if (digits.startsWith("09") && digits.length === 11) return "63" + digits.slice(1);
+  if (digits.startsWith("9") && digits.length === 10) return "63" + digits;
+  if (digits.startsWith("639") && digits.length === 12) return digits;
+  return digits;
+}
+
+function formatSmsMessage(template, booking) {
+  const vehicle = booking.vehicleModel
+    ? `${booking.vehicleSizeLabel} - ${booking.vehicleModel}`
+    : booking.vehicleSizeLabel || "your vehicle";
+  const total = `PHP ${Number(booking.estimatedTotal || 0).toLocaleString("en-PH")}`;
+  return String(template || "")
+    .replace(/\{name\}/g, booking.customerName || "Valued Customer")
+    .replace(/\{vehicle\}/g, vehicle)
+    .replace(/\{refCode\}/g, booking.refCode || "")
+    .replace(/\{total\}/g, total);
+}
+
+function sendViaSemaphore(apiKey, senderName, number, message) {
+  return new Promise((resolve, reject) => {
+    const params = new URLSearchParams({
+      apikey: apiKey,
+      number,
+      message,
+      ...(senderName ? { sendername: senderName } : {})
+    });
+    const postData = params.toString();
+    const req = https.request(
+      {
+        hostname: "api.semaphore.co",
+        path: "/api/v4/messages",
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+          "Content-Length": Buffer.byteLength(postData)
+        },
+        timeout: 10000
+      },
+      (res) => {
+        let data = "";
+        res.on("data", (c) => (data += c));
+        res.on("end", () => {
+          if (res.statusCode >= 200 && res.statusCode < 300) {
+            resolve({ sent: true, provider: "semaphore", raw: data });
+          } else {
+            reject(new Error(`Semaphore HTTP ${res.statusCode}: ${data.slice(0, 180)}`));
+          }
+        });
+      }
+    );
+    req.on("error", reject);
+    req.on("timeout", () => {
+      req.destroy(new Error("SMS gateway timeout"));
+    });
+    req.write(postData);
+    req.end();
+  });
+}
+
+function sendJson(res, statusCode, data) {
+  const payload = JSON.stringify(data);
+  res.writeHead(statusCode, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-store"
+  });
+  res.end(payload);
+}
+
+function getDefaultGalleryData() {
+  return {
+    beforeAfter: [
+      { id: "ba-1", category: "exterior", badge: "Exterior", title: "Paint Correction & Mirror Hood Gloss", description: "Removed etched bird droppings and haze for crystal-clear sky reflection.", beforeSrc: "assets/gallery/hood-before.jpg", afterSrc: "assets/gallery/hood-after.jpg" },
+      { id: "ba-2", category: "exterior", badge: "Exterior", title: "Asphalt & Lower-Panel Decontamination", description: "Safely dissolved stubborn road tar and mud splatter into deep gloss.", beforeSrc: "assets/gallery/asphalt-before.jpg", afterSrc: "assets/gallery/asphalt-after.jpg" },
+      { id: "ba-3", category: "exterior", badge: "Ceramic", title: "Exterior Detailing & Gloss Polish", description: "Eliminated dullness and light scuffs along doors and quarter panels.", beforeSrc: "assets/gallery/sidebody-before.jpg", afterSrc: "assets/gallery/sidebody-after.jpg" },
+      { id: "ba-4", category: "engine", badge: "Engine Bay", title: "Under-Hood Panel Deep Degreasing", description: "Stripped years of dark soot and oil stains back to factory silver.", beforeSrc: "assets/gallery/underhood-before.jpg", afterSrc: "assets/gallery/underhood-after.jpg" },
+      { id: "ba-5", category: "interior-wheels", badge: "Wheels", title: "Wheel Well, Rim & Tire Detailing", description: "Flushed caked mud from fender arches, cleaned alloys, and dressed tires.", beforeSrc: "assets/gallery/wheelwell-before.jpg", afterSrc: "assets/gallery/wheelwell-after.jpg" },
+      { id: "ba-6", category: "engine", badge: "Engine Bay", title: "Toyota VVT-i Engine Bay Detailing", description: "Full degreasing, safe rinse, and satin protective plastic dressing.", beforeSrc: "assets/gallery/vvti-before.jpg", afterSrc: "assets/gallery/vvti-after.jpg" },
+      { id: "ba-7", category: "engine", badge: "Engine Bay", title: "Hyundai DOHC Engine Bay Wash", description: "Careful electrical-safe degreasing and showroom-ready bay finish.", beforeSrc: "assets/gallery/hyundai-before.jpg", afterSrc: "assets/gallery/hyundai-after.jpg" },
+      { id: "ba-8", category: "engine", badge: "Engine Bay", title: "SUV DVVT Engine Bay Detailing", description: "Deep degrease removing heavy dust film with rich satin trim dressing.", beforeSrc: "assets/gallery/dvvt-before.jpg", afterSrc: "assets/gallery/dvvt-after.jpg" },
+      { id: "ba-9", category: "engine", badge: "Bay Care", title: "Engine Wash w/ Degreaser", description: "Removed built-up dust and grease, finished with protective dressing.", beforeSrc: "assets/gallery/engine-before.jpg", afterSrc: "assets/gallery/engine-after.jpg" },
+      { id: "ba-10", category: "interior-wheels", badge: "Interior", title: "Interior Detailing & Stain Extraction", description: "Deep fabric scrub lifting heavy grime and sweat stains from door panels.", beforeSrc: "assets/gallery/interior-before.jpg", afterSrc: "assets/gallery/interior-after.jpg" },
+      { id: "ba-11", category: "exterior", badge: "Exterior", title: "Exterior Wash & Sap Removal", description: "Eliminated stubborn tree sap, droppings, and dull film to restore gloss.", beforeSrc: "assets/gallery/exterior-before.jpg", afterSrc: "assets/gallery/exterior-after.jpg" },
+      { id: "ba-12", category: "interior-wheels", badge: "Motorcycle", title: "Motorcycle Wash + Gloss Wax", description: "Careful fairing wash, visor clarity, and high-gloss wax finish (350cc Below).", beforeSrc: "assets/gallery/moto-before.jpg", afterSrc: "assets/gallery/moto-after.jpg" }
+    ],
+    showcase: [
+      { id: "sc-1", tag: "SM City Bicutan Bay", title: "Nissan 370Z Coupe", src: "assets/gallery/showcase-370z.jpg" },
+      { id: "sc-2", tag: "Mirror-Depth Reflection", title: "Black Toyota Vios", src: "assets/gallery/showcase-vios.jpg" },
+      { id: "sc-3", tag: "Open Parking • Bldg. A", title: "Mitsubishi Mirage G4", src: "assets/gallery/showcase-mirage.jpg" }
+    ]
+  };
+}
+
+function readGalleryData() {
+  ensureDataStore();
+  if (!fs.existsSync(GALLERY_FILE)) {
+    const initial = getDefaultGalleryData();
+    fs.writeFileSync(GALLERY_FILE, JSON.stringify(initial, null, 2), "utf8");
+    return initial;
+  }
+  try {
+    const parsed = JSON.parse(fs.readFileSync(GALLERY_FILE, "utf8"));
+    return {
+      beforeAfter: Array.isArray(parsed.beforeAfter) ? parsed.beforeAfter : [],
+      showcase: Array.isArray(parsed.showcase) ? parsed.showcase : []
+    };
+  } catch {
+    return getDefaultGalleryData();
+  }
+}
+
+function writeGalleryData(data) {
+  ensureDataStore();
+  fs.writeFileSync(GALLERY_FILE, JSON.stringify(data, null, 2), "utf8");
+}
+
+function saveBase64Image(dataUrl, prefix) {
+  const match = String(dataUrl || "").match(/^data:image\/(jpeg|jpg|png|webp);base64,(.+)$/i);
+  if (!match) {
+    throw new Error("Invalid image format. Please upload JPG, PNG, or WebP.");
+  }
+  const ext = match[1].toLowerCase() === "jpeg" ? "jpg" : match[1].toLowerCase();
+  const buffer = Buffer.from(match[2], "base64");
+  if (buffer.length > 8 * 1024 * 1024) {
+    throw new Error("Image file is too large (max 8MB).");
+  }
+  if (!fs.existsSync(UPLOADS_DIR)) {
+    fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+  }
+  const filename = `${prefix}-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}.${ext}`;
+  fs.writeFileSync(path.join(UPLOADS_DIR, filename), buffer);
+  return `assets/gallery/uploads/${filename}`;
+}
+
+function tryDeleteUploadedFile(relPath) {
+  if (!relPath || !String(relPath).startsWith("assets/gallery/uploads/")) return;
+  const full = path.join(PUBLIC_DIR, relPath);
+  if (full.startsWith(UPLOADS_DIR) && fs.existsSync(full)) {
+    try {
+      fs.unlinkSync(full);
+    } catch {
+      // ignore cleanup errors
+    }
+  }
+}
+
+function parseBody(req, maxBytes = 1e6) {
+  return new Promise((resolve, reject) => {
+    let body = "";
+    req.on("data", (chunk) => {
+      body += chunk.toString("utf8");
+      if (body.length > maxBytes) {
+        reject(new Error("Payload too large"));
+        req.destroy();
+      }
+    });
+    req.on("end", () => {
+      try {
+        resolve(body ? JSON.parse(body) : {});
+      } catch {
+        reject(new Error("Invalid JSON"));
+      }
+    });
+    req.on("error", reject);
+  });
+}
+
+function serveStaticFile(res, urlPath) {
+  // Friendly route aliases (with or without trailing slash)
+  const cleanPath = urlPath.length > 1 ? urlPath.replace(/\/+$/, "") : urlPath;
+  let normalizedUrl = cleanPath;
+  if (cleanPath === "/feedback") normalizedUrl = "/feedback.html";
+  if (cleanPath === "/admin") normalizedUrl = "/admin.html";
+  const safePath = path.normalize(normalizedUrl === "/" ? "/index.html" : normalizedUrl).replace(/^(\.\.[/\\])+/, "");
+  let filePath = path.join(PUBLIC_DIR, safePath);
+
+  if (!filePath.startsWith(PUBLIC_DIR)) {
+    res.writeHead(403, { "Content-Type": "text/plain" });
+    res.end("Forbidden");
+    return;
+  }
+
+  if (fs.existsSync(filePath) && fs.statSync(filePath).isDirectory()) {
+    filePath = path.join(filePath, "index.html");
+  }
+
+  if (!fs.existsSync(filePath)) {
+    res.writeHead(404, { "Content-Type": "text/plain" });
+    res.end("Not Found");
+    return;
+  }
+
+  const ext = path.extname(filePath).toLowerCase();
+  const contentType = MIME_TYPES[ext] || "application/octet-stream";
+
+  res.writeHead(200, { "Content-Type": contentType });
+  fs.createReadStream(filePath).pipe(res);
+}
+
+const server = http.createServer(async (req, res) => {
+  const parsedUrl = new URL(req.url, `http://${req.headers.host || "localhost"}`);
+  const pathname = parsedUrl.pathname;
+
+  // Health & Network Info (for Owner QR Code LAN link)
+  if (req.method === "GET" && pathname === "/api/health") {
+    const lanIp = getLocalLanIp();
+    return sendJson(res, 200, {
+      ok: true,
+      service: "Bicutan Auto Exchange Booking & Feedback API",
+      port: PORT,
+      lanFeedbackUrl: lanIp ? `http://${lanIp}:${PORT}/feedback.html` : null
+    });
+  }
+
+  // ==================== BOOKINGS API ====================
+  if (req.method === "GET" && pathname === "/api/bookings") {
+    return sendJson(res, 200, { bookings: readJsonArray(BOOKINGS_FILE) });
+  }
+
+  if (req.method === "GET" && pathname === "/api/bookings/lookup") {
+    const q = (parsedUrl.searchParams.get("q") || "").trim().toLowerCase();
+    if (!q) return sendJson(res, 200, { bookings: [] });
+    const qCompact = q.replace(/\s+/g, "");
+    const matches = readJsonArray(BOOKINGS_FILE).filter(
+      (b) =>
+        (b.refCode || "").toLowerCase().includes(q) ||
+        (b.customerPhone || "").replace(/\s+/g, "").toLowerCase().includes(qCompact)
+    );
+    return sendJson(res, 200, { bookings: matches });
+  }
+
+  if (req.method === "POST" && pathname === "/api/bookings") {
+    try {
+      const body = await parseBody(req);
+      if (!body.customerName || !body.date) {
+        return sendJson(res, 400, { error: "customerName and date are required" });
+      }
+      const refCode =
+        body.refCode ||
+        `BAE-${String(new Date().getFullYear()).slice(-2)}${String(new Date().getMonth() + 1).padStart(2, "0")}-${Math.floor(1000 + Math.random() * 9000)}`;
+
+      const newBooking = {
+        id: refCode,
+        refCode,
+        customerName: String(body.customerName).trim(),
+        customerPhone: String(body.customerPhone || "").trim(),
+        vehicleSizeId: String(body.vehicleSizeId || "small"),
+        vehicleSizeLabel: String(body.vehicleSizeLabel || "Small Hatchback"),
+        vehicleModel: String(body.vehicleModel || "").trim(),
+        date: String(body.date),
+        timeSlot: String(body.timeSlot || "09:30 AM"),
+        visitType: String(body.visitType || "Wait at Lounge"),
+        notes: String(body.notes || "").trim(),
+        services: Array.isArray(body.services) ? body.services : [],
+        estimatedTotal: Number(body.estimatedTotal || 0),
+        status: String(body.status || "Pending"),
+        createdAt: new Date().toISOString()
+      };
+
+      const bookings = readJsonArray(BOOKINGS_FILE);
+      bookings.unshift(newBooking);
+      writeJsonArray(BOOKINGS_FILE, bookings);
+      return sendJson(res, 201, { booking: newBooking });
+    } catch (err) {
+      return sendJson(res, 400, { error: err.message });
+    }
+  }
+
+  if (req.method === "PATCH" && pathname.startsWith("/api/bookings/")) {
+    const refCode = decodeURIComponent(pathname.replace("/api/bookings/", ""));
+    try {
+      const body = await parseBody(req);
+      const bookings = readJsonArray(BOOKINGS_FILE);
+      const target = bookings.find((b) => b.refCode === refCode);
+      if (!target) {
+        return sendJson(res, 404, { error: "Booking not found" });
+      }
+      const prevStatus = target.status;
+      if (body.status) target.status = String(body.status);
+      if (body.notes !== undefined) target.notes = String(body.notes);
+      if (body.estimatedTotal !== undefined && Number.isFinite(Number(body.estimatedTotal)) && Number(body.estimatedTotal) >= 0) {
+        target.estimatedTotal = Math.round(Number(body.estimatedTotal));
+        target.priceAdjusted = true;
+      }
+      if (body.smsNotified !== undefined) {
+        target.smsNotified = Boolean(body.smsNotified);
+        if (target.smsNotified) target.smsNotifiedAt = new Date().toISOString();
+      }
+
+      let smsResult = null;
+      const becameReady = target.status === "Ready" && prevStatus !== "Ready";
+      if (becameReady) {
+        const smsCfg = readSmsConfig();
+        const phone = normalizePhPhone(target.customerPhone);
+        const msg = formatSmsMessage(smsCfg.messageTemplate, target);
+        if (smsCfg.enabled && smsCfg.autoSendOnReady && smsCfg.apiKey && phone) {
+          try {
+            smsResult = await sendViaSemaphore(smsCfg.apiKey, smsCfg.senderName, phone, msg);
+            target.smsNotified = true;
+            target.smsNotifiedAt = new Date().toISOString();
+          } catch (smsErr) {
+            smsResult = { sent: false, error: smsErr.message, fallbackMessage: msg, phone };
+          }
+        } else {
+          smsResult = { sent: false, mode: "manual", fallbackMessage: msg, phone };
+        }
+      }
+
+      writeJsonArray(BOOKINGS_FILE, bookings);
+      return sendJson(res, 200, { booking: target, smsResult });
+    } catch (err) {
+      return sendJson(res, 400, { error: err.message });
+    }
+  }
+
+  // ==================== SMS NOTIFICATIONS API ====================
+  if (req.method === "GET" && pathname === "/api/sms/config") {
+    const cfg = readSmsConfig();
+    return sendJson(res, 200, {
+      config: {
+        ...cfg,
+        hasApiKey: Boolean(cfg.apiKey),
+        apiKey: cfg.apiKey ? "••••••••" + cfg.apiKey.slice(-4) : ""
+      }
+    });
+  }
+
+  if (req.method === "PUT" && pathname === "/api/sms/config") {
+    try {
+      const body = await parseBody(req);
+      const current = readSmsConfig();
+      const next = {
+        enabled: body.enabled !== undefined ? Boolean(body.enabled) : current.enabled,
+        provider: String(body.provider || current.provider || "semaphore"),
+        apiKey:
+          body.apiKey && !String(body.apiKey).startsWith("••••")
+            ? String(body.apiKey).trim()
+            : body.clearApiKey
+              ? ""
+              : current.apiKey,
+        senderName: body.senderName !== undefined ? String(body.senderName).trim() : current.senderName,
+        autoSendOnReady: body.autoSendOnReady !== undefined ? Boolean(body.autoSendOnReady) : current.autoSendOnReady,
+        messageTemplate: body.messageTemplate ? String(body.messageTemplate).trim() : current.messageTemplate
+      };
+      writeSmsConfig(next);
+      return sendJson(res, 200, {
+        ok: true,
+        config: {
+          ...next,
+          hasApiKey: Boolean(next.apiKey),
+          apiKey: next.apiKey ? "••••••••" + next.apiKey.slice(-4) : ""
+        }
+      });
+    } catch (err) {
+      return sendJson(res, 400, { error: err.message });
+    }
+  }
+
+  if (req.method === "POST" && pathname === "/api/sms/send") {
+    try {
+      const body = await parseBody(req);
+      const refCode = String(body.refCode || "").trim();
+      const bookings = readJsonArray(BOOKINGS_FILE);
+      const target = bookings.find((b) => b.refCode === refCode);
+      if (!target) return sendJson(res, 404, { error: "Booking not found" });
+
+      const smsCfg = readSmsConfig();
+      const phone = normalizePhPhone(body.phone || target.customerPhone);
+      const message = String(body.message || formatSmsMessage(smsCfg.messageTemplate, target)).trim();
+
+      if (!phone) {
+        return sendJson(res, 400, { error: "Customer has no valid mobile number." });
+      }
+
+      if (smsCfg.enabled && smsCfg.apiKey) {
+        const result = await sendViaSemaphore(smsCfg.apiKey, smsCfg.senderName, phone, message);
+        target.smsNotified = true;
+        target.smsNotifiedAt = new Date().toISOString();
+        writeJsonArray(BOOKINGS_FILE, bookings);
+        return sendJson(res, 200, { ok: true, mode: "gateway", result, booking: target, phone, message });
+      }
+
+      return sendJson(res, 200, {
+        ok: true,
+        mode: "manual",
+        phone,
+        message,
+        booking: target
+      });
+    } catch (err) {
+      return sendJson(res, 502, { error: err.message });
+    }
+  }
+
+  if (req.method === "DELETE" && pathname.startsWith("/api/bookings/")) {
+    const refCode = decodeURIComponent(pathname.replace("/api/bookings/", ""));
+    const bookings = readJsonArray(BOOKINGS_FILE);
+    const next = bookings.filter((b) => b.refCode !== refCode);
+    if (next.length === bookings.length) {
+      return sendJson(res, 404, { error: "Booking not found" });
+    }
+    writeJsonArray(BOOKINGS_FILE, next);
+    return sendJson(res, 200, { deleted: true, refCode });
+  }
+
+  // ==================== FEEDBACKS API ====================
+  if (req.method === "GET" && pathname === "/api/feedbacks") {
+    const feedbacks = readJsonArray(FEEDBACKS_FILE);
+    return sendJson(res, 200, {
+      feedbacks,
+      stats: computeFeedbackStats(feedbacks)
+    });
+  }
+
+  if (req.method === "POST" && pathname === "/api/feedbacks") {
+    try {
+      const body = await parseBody(req);
+      const rating = Math.round(Number(body.rating));
+      if (!rating || rating < 1 || rating > 5) {
+        return sendJson(res, 400, { error: "Rating must be between 1 and 5 stars." });
+      }
+      const services = Array.isArray(body.services)
+        ? body.services.map((s) => String(s).trim()).filter(Boolean)
+        : [];
+      if (!services.length) {
+        return sendJson(res, 400, { error: "Please select at least one service availed." });
+      }
+
+      const newFeedback = {
+        id: `FB-${Date.now().toString().slice(-6)}-${Math.floor(100 + Math.random() * 900)}`,
+        customerName: String(body.customerName || "Verified Customer").trim() || "Verified Customer",
+        rating,
+        services,
+        vehicleType: String(body.vehicleType || "").trim(),
+        comment: String(body.comment || "").trim(),
+        createdAt: new Date().toISOString()
+      };
+
+      const feedbacks = readJsonArray(FEEDBACKS_FILE);
+      feedbacks.unshift(newFeedback);
+      writeJsonArray(FEEDBACKS_FILE, feedbacks);
+      return sendJson(res, 201, {
+        feedback: newFeedback,
+        stats: computeFeedbackStats(feedbacks)
+      });
+    } catch (err) {
+      return sendJson(res, 400, { error: err.message });
+    }
+  }
+
+  if (req.method === "DELETE" && pathname.startsWith("/api/feedbacks/")) {
+    const id = decodeURIComponent(pathname.replace("/api/feedbacks/", ""));
+    const feedbacks = readJsonArray(FEEDBACKS_FILE);
+    const next = feedbacks.filter((f) => f.id !== id);
+    if (next.length === feedbacks.length) {
+      return sendJson(res, 404, { error: "Feedback not found" });
+    }
+    writeJsonArray(FEEDBACKS_FILE, next);
+    return sendJson(res, 200, { deleted: true, id, stats: computeFeedbackStats(next) });
+  }
+
+  // ==================== LIVE PRICING API ====================
+  if (req.method === "GET" && pathname === "/api/pricing") {
+    ensureDataStore();
+    if (!fs.existsSync(PRICING_FILE)) {
+      return sendJson(res, 200, { pricing: null, customized: false });
+    }
+    try {
+      const saved = JSON.parse(fs.readFileSync(PRICING_FILE, "utf8"));
+      return sendJson(res, 200, { pricing: saved, customized: true });
+    } catch {
+      return sendJson(res, 200, { pricing: null, customized: false });
+    }
+  }
+
+  if (req.method === "PUT" && pathname === "/api/pricing") {
+    try {
+      const body = await parseBody(req);
+      const pricing = body && body.pricing ? body.pricing : body;
+      if (!pricing || !Array.isArray(pricing.vehicleSizes) || !Array.isArray(pricing.detailingPackages)) {
+        return sendJson(res, 400, { error: "Invalid pricing payload." });
+      }
+      ensureDataStore();
+      pricing.updatedAt = new Date().toISOString();
+      fs.writeFileSync(PRICING_FILE, JSON.stringify(pricing, null, 2), "utf8");
+      return sendJson(res, 200, { ok: true, pricing });
+    } catch (err) {
+      return sendJson(res, 400, { error: err.message });
+    }
+  }
+
+  if (req.method === "DELETE" && pathname === "/api/pricing") {
+    ensureDataStore();
+    if (fs.existsSync(PRICING_FILE)) {
+      fs.unlinkSync(PRICING_FILE);
+    }
+    return sendJson(res, 200, { ok: true, reset: true });
+  }
+
+  // ==================== GALLERY & PHOTO UPLOADS API ====================
+  if (req.method === "GET" && pathname === "/api/gallery") {
+    return sendJson(res, 200, readGalleryData());
+  }
+
+  if (req.method === "POST" && pathname === "/api/gallery/before-after") {
+    try {
+      const body = await parseBody(req, 18 * 1024 * 1024);
+      const title = String(body.title || "").trim();
+      const description = String(body.description || "").trim();
+      const category = ["exterior", "engine", "interior-wheels"].includes(body.category)
+        ? body.category
+        : "exterior";
+      const badge = String(body.badge || "Result").trim();
+      if (!title || !body.beforeImageData || !body.afterImageData) {
+        return sendJson(res, 400, { error: "Title, Before photo, and After photo are required." });
+      }
+      const beforeSrc = saveBase64Image(body.beforeImageData, "ba-before");
+      const afterSrc = saveBase64Image(body.afterImageData, "ba-after");
+      const item = {
+        id: `ba-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`,
+        category,
+        badge,
+        title,
+        description: description || "Real customer vehicle transformation at Bicutan Auto Exchange.",
+        beforeSrc,
+        afterSrc,
+        createdAt: new Date().toISOString()
+      };
+      const gallery = readGalleryData();
+      gallery.beforeAfter.unshift(item);
+      writeGalleryData(gallery);
+      return sendJson(res, 201, { ok: true, item, gallery });
+    } catch (err) {
+      return sendJson(res, 400, { error: err.message });
+    }
+  }
+
+  if (req.method === "POST" && pathname === "/api/gallery/showcase") {
+    try {
+      const body = await parseBody(req, 12 * 1024 * 1024);
+      const title = String(body.title || "").trim();
+      const tag = String(body.tag || "SM City Bicutan Bay").trim();
+      if (!title || !body.imageData) {
+        return sendJson(res, 400, { error: "Vehicle title and result photo are required." });
+      }
+      const src = saveBase64Image(body.imageData, "showcase");
+      const item = {
+        id: `sc-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`,
+        tag,
+        title,
+        src,
+        createdAt: new Date().toISOString()
+      };
+      const gallery = readGalleryData();
+      gallery.showcase.unshift(item);
+      writeGalleryData(gallery);
+      return sendJson(res, 201, { ok: true, item, gallery });
+    } catch (err) {
+      return sendJson(res, 400, { error: err.message });
+    }
+  }
+
+  if (req.method === "DELETE" && pathname.startsWith("/api/gallery/")) {
+    const parts = pathname.replace("/api/gallery/", "").split("/");
+    const type = parts[0];
+    const id = decodeURIComponent(parts[1] || "");
+    const gallery = readGalleryData();
+
+    if (type === "before-after") {
+      const target = gallery.beforeAfter.find((x) => x.id === id);
+      if (!target) return sendJson(res, 404, { error: "Before & After item not found." });
+      tryDeleteUploadedFile(target.beforeSrc);
+      tryDeleteUploadedFile(target.afterSrc);
+      gallery.beforeAfter = gallery.beforeAfter.filter((x) => x.id !== id);
+      writeGalleryData(gallery);
+      return sendJson(res, 200, { deleted: true, id, gallery });
+    }
+
+    if (type === "showcase") {
+      const target = gallery.showcase.find((x) => x.id === id);
+      if (!target) return sendJson(res, 404, { error: "Showcase photo not found." });
+      tryDeleteUploadedFile(target.src);
+      gallery.showcase = gallery.showcase.filter((x) => x.id !== id);
+      writeGalleryData(gallery);
+      return sendJson(res, 200, { deleted: true, id, gallery });
+    }
+
+    return sendJson(res, 400, { error: "Invalid gallery type." });
+  }
+
+  // Serve Static Website Files
+  serveStaticFile(res, pathname);
+});
+
+ensureDataStore();
+
+server.listen(PORT, () => {
+  const lanIp = getLocalLanIp();
+  console.log(`\n🚗 Bicutan Auto Exchange — Carwash & Detailing Website`);
+  console.log(`   Local URL:     http://localhost:${PORT}`);
+  console.log(`   Feedback Page: http://localhost:${PORT}/feedback.html`);
+  if (lanIp) {
+    console.log(`   Shop Wi-Fi QR: http://${lanIp}:${PORT}/feedback.html`);
+  }
+  console.log(`   Admin Portal:  http://localhost:${PORT}/admin (Owner PIN: 1234 | Staff PIN: 0000)\n`);
+});

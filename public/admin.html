@@ -1,0 +1,680 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Owner &amp; Staff Portal — Bicutan Auto Exchange</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;0,800;1,700;1,800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css" />
+  <link rel="stylesheet" href="css/admin.css" />
+  <script src="js/theme.js"></script>
+</head>
+<body class="admin-body">
+
+  <!-- ======================================================================
+       LOGIN SCREEN
+  ======================================================================= -->
+  <section class="admin-login-screen" id="loginScreen">
+    <div style="position: fixed; top: 18px; right: 18px; z-index: 50;">
+      <button type="button" class="theme-toggle-btn" data-theme-toggle aria-label="Switch Theme"></button>
+    </div>
+    <div class="admin-login-card">
+      <div class="brand-mark" style="margin: 0 auto 14px; width: 52px; height: 52px;">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none">
+          <path d="M3 14.5L6.2 8.8C6.7 7.9 7.6 7.3 8.6 7.3H15.4C16.4 7.3 17.3 7.9 17.8 8.8L21 14.5" stroke="#fff" stroke-width="2" stroke-linecap="round" />
+          <path d="M2.5 14.5H21.5V17.5C21.5 18.1 21 18.5 20.5 18.5H19V17.5H5V18.5H3.5C3 18.5 2.5 18.1 2.5 17.5V14.5Z" fill="#fff" />
+        </svg>
+      </div>
+      <span class="eyebrow" style="justify-content: center;">Management Portal</span>
+      <h1 style="font-family: var(--font-display); font-size: 2.3rem; font-style: italic; text-transform: uppercase; line-height: 1.05;">
+        Bicutan Auto Exchange
+      </h1>
+      <p style="font-size: 0.88rem; color: var(--text-muted); margin-top: 6px;">
+        Sign in to manage bookings, live bay queue, customer feedback, and counter QR codes.
+      </p>
+
+      <div class="role-toggle" id="roleToggle">
+        <button type="button" class="role-btn active" data-role="owner">Owner / Admin</button>
+        <button type="button" class="role-btn" data-role="staff">Staff / Cashier</button>
+      </div>
+
+      <form id="loginForm">
+        <div class="form-group" style="text-align: left; margin-bottom: 14px;">
+          <label class="form-label" for="portalPinInput" id="pinLabel">Owner / Admin PIN</label>
+          <input type="password" class="form-input" id="portalPinInput" placeholder="Enter PIN" autocomplete="off" required />
+        </div>
+        <button type="submit" class="btn btn-primary btn-lg" style="width: 100%;">Sign In to Dashboard</button>
+        <p id="loginError" style="color: #fb7185; font-size: 0.84rem; margin-top: 10px; min-height: 18px;"></p>
+      </form>
+
+      <div style="font-size: 0.76rem; color: var(--text-muted); margin-top: 12px; padding-top: 14px; border-top: 1px solid var(--border-subtle);">
+        Default PINs — Owner: <strong>1234</strong> • Staff: <strong>0000</strong><br />
+        (Change anytime in <code>public/js/config.js</code>)
+      </div>
+
+      <div style="margin-top: 16px;">
+        <a href="index.html" style="font-size: 0.84rem; color: var(--text-secondary);">← Back to Customer Website</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================================================================
+       AUTHENTICATED DASHBOARD SHELL
+  ======================================================================= -->
+  <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+
+  <div class="admin-shell" id="dashboardShell" style="display: none;">
+    <!-- Sidebar -->
+    <aside class="admin-sidebar" id="adminSidebar">
+      <div>
+        <div class="sidebar-brand">
+          <div class="brand-mark" style="width: 38px; height: 38px;">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+              <path d="M3 14.5L6.2 8.8C6.7 7.9 7.6 7.3 8.6 7.3H15.4C16.4 7.3 17.3 7.9 17.8 8.8L21 14.5" stroke="#fff" stroke-width="2" stroke-linecap="round" />
+              <path d="M2.5 14.5H21.5V17.5C21.5 18.1 21 18.5 20.5 18.5H19V17.5H5V18.5H3.5C3 18.5 2.5 18.1 2.5 17.5V14.5Z" fill="#fff" />
+            </svg>
+          </div>
+          <div class="brand-text">
+            <span class="brand-name" style="font-size: 1.05rem;">Bicutan Auto</span>
+            <span class="brand-sub">Admin Portal</span>
+          </div>
+        </div>
+
+        <div class="sidebar-role-pill" id="activeRoleBadge">
+          <span class="pulse-dot"></span>
+          <span id="activeRoleText">Owner / Admin</span>
+        </div>
+
+        <nav class="sidebar-nav" id="sidebarNav" aria-label="Admin Navigation">
+          <button type="button" class="sidebar-link active" data-view="overview">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>
+            </svg>
+            Overview
+          </button>
+          <button type="button" class="sidebar-link" data-view="bookings">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>
+            </svg>
+            Bookings &amp; Queue
+          </button>
+          <button type="button" class="sidebar-link" data-view="feedbacks">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
+            </svg>
+            Customer Feedbacks
+          </button>
+          <button type="button" class="sidebar-link" data-view="qr">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM18 18h3v3h-3zM14 20h2"/>
+            </svg>
+            Feedback QR Code
+          </button>
+          <button type="button" class="sidebar-link" data-view="prices">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>
+            </svg>
+            Pricing &amp; Rates
+          </button>
+          <button type="button" class="sidebar-link" data-view="gallery">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/>
+            </svg>
+            Gallery &amp; Photos
+          </button>
+          <button type="button" class="sidebar-link" data-view="sms">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+            </svg>
+            SMS Alerts
+          </button>
+        </nav>
+      </div>
+
+      <div class="sidebar-footer">
+        <a href="index.html" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="width: 100%;">
+          Customer Website ↗
+        </a>
+        <button type="button" class="btn btn-ghost btn-sm" id="logoutBtn" style="width: 100%; color: #fb7185;">
+          Log Out
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Area -->
+    <div class="admin-main">
+      <header class="admin-topbar">
+        <div class="admin-topbar-left">
+          <button type="button" class="sidebar-mobile-btn" id="openSidebarBtn" aria-label="Open menu">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>
+            </svg>
+          </button>
+          <div>
+            <h2 id="topbarTitle" style="font-family: var(--font-display); font-size: 1.7rem; font-style: italic; text-transform: uppercase; line-height: 1.05;">
+              Overview
+            </h2>
+            <div style="font-size: 0.78rem; color: var(--text-muted);" id="topbarDate"></div>
+          </div>
+        </div>
+
+        <div class="admin-topbar-actions">
+          <span id="storageModeBadge" class="status-badge status-confirmed">Connecting...</span>
+          <button type="button" class="theme-toggle-btn" data-theme-toggle aria-label="Switch Theme"></button>
+          <button type="button" class="btn btn-outline btn-sm" id="refreshBtn">Refresh</button>
+          <button type="button" class="btn btn-primary btn-sm" id="quickWalkinTopBtn">+ Add Walk-In</button>
+        </div>
+      </header>
+
+      <main class="admin-content">
+        <!-- Quick Walk-In Drawer (Available across Overview & Bookings) -->
+        <form id="walkinForm" class="walkin-panel" style="display: none;">
+          <div style="display: flex; justify-content: space-between; align-items: center;">
+            <strong style="font-size: 0.96rem;">Quick Walk-In Customer Entry</strong>
+            <button type="button" class="btn btn-ghost btn-sm" id="closeWalkinBtn">Cancel</button>
+          </div>
+          <div class="walkin-grid">
+            <input type="text" class="form-input" id="walkinName" placeholder="Customer Name *" required />
+            <input type="text" class="form-input" id="walkinPhone" placeholder="Mobile Number (optional)" />
+            <input type="text" class="form-input" id="walkinVehicle" placeholder="Vehicle / Plate *" required />
+            <input type="text" class="form-input" id="walkinService" placeholder="Service (e.g. Car Wash M) *" required />
+            <input type="number" class="form-input" id="walkinTotal" placeholder="Total ₱ *" required min="0" />
+            <button type="submit" class="btn btn-primary btn-sm">Add to Bay Queue</button>
+          </div>
+        </form>
+
+        <!-- ==================== VIEW 1: OVERVIEW ==================== -->
+        <section class="admin-view active" id="view-overview">
+          <div class="kpi-grid-5" id="overviewKpis"></div>
+
+          <div class="overview-split">
+            <div class="dashboard-panel">
+              <div class="dashboard-panel-head">
+                <h3 class="dashboard-panel-title">Active Bay Queue</h3>
+                <button type="button" class="btn btn-ghost btn-sm" data-jump-view="bookings">View All Bookings →</button>
+              </div>
+              <div class="table-scroll">
+                <table class="admin-table">
+                  <thead>
+                    <tr>
+                      <th>Ref &amp; Time</th>
+                      <th>Customer &amp; Vehicle</th>
+                      <th>Total</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody id="overviewQueueBody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="dashboard-panel">
+              <div class="dashboard-panel-head">
+                <h3 class="dashboard-panel-title">Latest Customer Feedbacks</h3>
+                <button type="button" class="btn btn-ghost btn-sm" data-jump-view="feedbacks">All Reviews →</button>
+              </div>
+              <div id="overviewFeedbackList" style="display: flex; flex-direction: column; gap: 12px;"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== VIEW 2: BOOKINGS & QUEUE ==================== -->
+        <section class="admin-view" id="view-bookings">
+          <div class="dashboard-panel">
+            <div class="dashboard-panel-head">
+              <h3 class="dashboard-panel-title">All Appointments &amp; Walk-Ins</h3>
+              <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                <button type="button" class="btn btn-outline btn-sm" id="exportCsvBtn">Export CSV</button>
+                <button type="button" class="btn btn-primary btn-sm" id="walkinBookingsBtn">+ Add Walk-In</button>
+              </div>
+            </div>
+
+            <div class="filters-bar">
+              <input type="text" class="form-input" id="bookingSearch" placeholder="Search ref, name, phone, plate..." style="min-width: 240px;" />
+              <input type="date" class="form-input" id="bookingDateFilter" />
+              <select class="form-select" id="bookingStatusFilter">
+                <option value="all">All Statuses</option>
+                <option value="Pending">Pending</option>
+                <option value="Confirmed">Confirmed</option>
+                <option value="In Bay">In Bay / Washing</option>
+                <option value="Ready">Ready for Pickup</option>
+                <option value="Completed">Completed</option>
+                <option value="Cancelled">Cancelled</option>
+              </select>
+              <button type="button" class="btn btn-ghost btn-sm" id="clearBookingFiltersBtn">Clear Filters</button>
+            </div>
+
+            <div class="table-scroll">
+              <table class="admin-table">
+                <thead>
+                  <tr>
+                    <th>Ref &amp; Schedule</th>
+                    <th>Customer &amp; Vehicle</th>
+                    <th>Services</th>
+                    <th>Total</th>
+                    <th>Status</th>
+                    <th class="owner-only-col">Action</th>
+                  </tr>
+                </thead>
+                <tbody id="bookingsTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== VIEW 3: CUSTOMER FEEDBACKS ==================== -->
+        <section class="admin-view" id="view-feedbacks">
+          <div class="admin-kpis" id="feedbackKpis"></div>
+
+          <div class="overview-split" style="grid-template-columns: 1fr 2fr;">
+            <div class="dashboard-panel">
+              <h3 class="dashboard-panel-title" style="margin-bottom: 14px;">Most Reviewed Services</h3>
+              <div class="service-breakdown-list" id="serviceBreakdownList"></div>
+            </div>
+
+            <div class="dashboard-panel">
+              <div class="dashboard-panel-head">
+                <h3 class="dashboard-panel-title">All Customer Reviews</h3>
+                <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                  <select class="form-select" id="feedbackStarFilter" style="padding: 8px 12px; font-size: 0.84rem;">
+                    <option value="all">All Ratings (1–5 ★)</option>
+                    <option value="5">5 Stars Only</option>
+                    <option value="4">4 Stars Only</option>
+                    <option value="3">3 Stars Only</option>
+                    <option value="2">2 Stars Only</option>
+                    <option value="1">1 Star Only</option>
+                  </select>
+                  <a href="feedback.html" target="_blank" rel="noopener" class="btn btn-outline btn-sm">Open Form ↗</a>
+                </div>
+              </div>
+
+              <div class="table-scroll">
+                <table class="admin-table">
+                  <thead>
+                    <tr>
+                      <th>Rating &amp; Date</th>
+                      <th>Customer &amp; Vehicle</th>
+                      <th>Services Availed</th>
+                      <th>Comment</th>
+                      <th class="owner-only-col">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody id="feedbacksTableBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== VIEW 4: FEEDBACK QR CODE ==================== -->
+        <section class="admin-view" id="view-qr">
+          <div class="dashboard-panel">
+            <div class="qr-presenter-grid" style="margin-top: 0;">
+              <div class="qr-standee-card" id="qrStandeePrintArea">
+                <div style="font-family: var(--font-display); font-size: 1.5rem; font-weight: 800; font-style: italic; text-transform: uppercase; letter-spacing: 0.04em;">
+                  Bicutan Auto Exchange
+                </div>
+                <div style="font-size: 0.72rem; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--crimson-bright); margin-top: 2px;">
+                  Carwash &amp; Detailing
+                </div>
+                <div class="qr-canvas-box">
+                  <canvas id="ownerQrCanvas" aria-label="Customer Feedback QR Code"></canvas>
+                </div>
+                <div style="font-family: var(--font-display); font-size: 1.4rem; font-weight: 800; font-style: italic; text-transform: uppercase;">
+                  Scan to Rate Your Wash!
+                </div>
+                <div style="color: #fbbf24; font-size: 1.15rem; margin: 4px 0;">★ ★ ★ ★ ★</div>
+                <p style="font-size: 0.78rem; color: var(--text-muted);">
+                  Point your phone camera here to leave a 1–5 star rating and select the services you availed.
+                </p>
+              </div>
+
+              <div style="display: flex; flex-direction: column; gap: 18px;">
+                <div>
+                  <h3 style="font-family: var(--font-display); font-size: 1.8rem; font-style: italic; text-transform: uppercase; margin-bottom: 6px;">
+                    Present QR Code to Customers
+                  </h3>
+                  <p style="font-size: 0.9rem; color: var(--text-muted);">
+                    Present this QR code to customers after checkout, or print it as a tabletop standee for your cashier counter. Scanning opens the <strong>1–5 Star Feedback &amp; Services Availed</strong> page automatically.
+                  </p>
+                </div>
+
+                <div class="form-group">
+                  <label class="form-label" for="qrTargetUrlInput">Feedback Page URL encoded in QR Code</label>
+                  <div style="display: flex; gap: 8px;">
+                    <input type="url" class="form-input" id="qrTargetUrlInput" placeholder="https://yourdomain.com/feedback.html" />
+                    <button type="button" class="btn btn-outline btn-sm" id="updateQrBtn">Update</button>
+                  </div>
+                </div>
+
+                <div style="display: flex; flex-wrap: wrap; gap: 10px;">
+                  <button type="button" class="btn btn-primary" id="presentQrFullscreenBtn">Present Fullscreen QR</button>
+                  <button type="button" class="btn btn-outline" id="printQrStandeeBtn">Print Counter Standee</button>
+                  <button type="button" class="btn btn-outline" id="downloadQrPngBtn">Download QR PNG</button>
+                  <a href="feedback.html" target="_blank" rel="noopener" class="btn btn-ghost">Test Feedback Page ↗</a>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== VIEW 5: PRICING & RATES MANAGEMENT ==================== -->
+        <section class="admin-view" id="view-prices">
+          <!-- Owner Controls Banner -->
+          <div class="price-editor-banner" id="ownerPriceBanner">
+            <div>
+              <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                <strong style="font-size: 1rem;">Live Service Rate Manager</strong>
+                <span class="status-badge status-confirmed" id="pricingAccessBadge">Owner Edit Mode</span>
+              </div>
+              <p style="font-size: 0.84rem; color: var(--text-muted); margin-top: 4px;" id="pricingBannerDesc">
+                Change any rate below and click <strong>Save All Price Changes</strong>. Updates apply immediately to the customer website and booking calculator.
+              </p>
+            </div>
+            <div style="display: flex; gap: 10px; flex-wrap: wrap;" id="ownerPriceActions">
+              <button type="button" class="btn btn-outline btn-sm" id="resetDefaultPricesBtn">Reset to Default Rates</button>
+              <button type="button" class="btn btn-primary" id="saveAllPricesBtn">Save All Price Changes</button>
+            </div>
+          </div>
+
+          <!-- 1. Express Car Wash Matrix -->
+          <div class="dashboard-panel">
+            <h3 class="dashboard-panel-title" style="margin-bottom: 14px;">Carwash &amp; Express Care Matrix (₱ PHP)</h3>
+            <div class="table-scroll">
+              <table class="price-table" id="adminPriceMatrix"></table>
+            </div>
+          </div>
+
+          <!-- 2. Detailing Packages + Motorcycles & Per-Panel -->
+          <div class="overview-split" style="grid-template-columns: 1.25fr 1fr; margin-bottom: 20px;">
+            <div class="dashboard-panel">
+              <h3 class="dashboard-panel-title" style="margin-bottom: 14px;">Detailing Packages (Small / Medium / Large)</h3>
+              <div class="table-scroll">
+                <table class="admin-table" id="adminDetailingRefTable"></table>
+              </div>
+            </div>
+            <div class="dashboard-panel">
+              <h3 class="dashboard-panel-title" style="margin-bottom: 14px;">Motorcycles &amp; Per-Panel Add-ons</h3>
+              <div id="adminMiscRefList" class="service-breakdown-list"></div>
+            </div>
+          </div>
+
+          <!-- 3. Back to Zero Sanitation Rates -->
+          <div class="dashboard-panel">
+            <h3 class="dashboard-panel-title" style="margin-bottom: 14px;">Back to Zero (Cabin Sanitation) Rates</h3>
+            <div class="btz-edit-grid" id="adminBtzGrid"></div>
+          </div>
+
+          <!-- 4. Labor Rates Matrix -->
+          <div class="dashboard-panel">
+            <div class="dashboard-panel-head">
+              <h3 class="dashboard-panel-title">Labor Rates (Armor All, Handwax &amp; Seat Cover)</h3>
+              <div id="adminArmorAllLaborWrap"></div>
+            </div>
+            <div class="table-scroll">
+              <table class="admin-table" id="adminLaborMatrix"></table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== VIEW 6: GALLERY & PHOTO UPLOAD MANAGER ==================== -->
+        <section class="admin-view" id="view-gallery">
+          <div class="price-editor-banner">
+            <div>
+              <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                <strong style="font-size: 1rem;">Shop Gallery &amp; Before/After Photo Manager</strong>
+                <span class="status-badge status-confirmed" id="galleryAccessBadge">Owner Upload Mode</span>
+              </div>
+              <p style="font-size: 0.84rem; color: var(--text-muted); margin-top: 4px;" id="galleryBannerDesc">
+                Upload new real customer <strong>Before &amp; After</strong> pairs or <strong>Fresh Out of Our Bays</strong> result photos directly from your phone or computer. Published photos appear immediately on the customer website.
+              </p>
+            </div>
+          </div>
+
+          <!-- Owner Upload Forms -->
+          <div class="upload-grid-2" id="ownerUploadForms">
+            <!-- Upload Before & After -->
+            <div class="dashboard-panel" style="margin-bottom: 0;">
+              <h3 class="dashboard-panel-title" style="margin-bottom: 14px;">+ Upload Before &amp; After Transformation</h3>
+              <form id="uploadBaForm" style="display: flex; flex-direction: column; gap: 12px;">
+                <div class="form-group">
+                  <label class="form-label" for="baTitleInput">Transformation Title *</label>
+                  <input type="text" class="form-input" id="baTitleInput" placeholder="e.g. Headlight Restoration — Honda Civic" required />
+                </div>
+                <div class="form-grid">
+                  <div class="form-group">
+                    <label class="form-label" for="baCategoryInput">Category *</label>
+                    <select class="form-select" id="baCategoryInput">
+                      <option value="exterior">Exterior &amp; Paint Gloss</option>
+                      <option value="engine">Engine &amp; Under-Hood</option>
+                      <option value="interior-wheels">Interior, Wheels &amp; Moto</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="baBadgeInput">Short Badge</label>
+                    <input type="text" class="form-input" id="baBadgeInput" placeholder="e.g. Ceramic / Interior" value="Result" />
+                  </div>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="baDescInput">Short Description</label>
+                  <input type="text" class="form-input" id="baDescInput" placeholder="e.g. Removed yellowing and oxidation for crystal clarity." />
+                </div>
+                <div class="form-grid">
+                  <div class="upload-drop-box">
+                    <label class="form-label" for="baBeforeFile">Before Photo *</label>
+                    <input type="file" id="baBeforeFile" accept="image/*" required style="font-size: 0.8rem;" />
+                    <img id="baBeforePreview" class="upload-preview-img" alt="Before preview" />
+                  </div>
+                  <div class="upload-drop-box">
+                    <label class="form-label" for="baAfterFile">After Photo *</label>
+                    <input type="file" id="baAfterFile" accept="image/*" required style="font-size: 0.8rem;" />
+                    <img id="baAfterPreview" class="upload-preview-img" alt="After preview" />
+                  </div>
+                </div>
+                <button type="submit" class="btn btn-primary" id="publishBaBtn">Publish Before &amp; After</button>
+              </form>
+            </div>
+
+            <!-- Upload Fresh Out of Our Bays Result Photo -->
+            <div class="dashboard-panel" style="margin-bottom: 0;">
+              <h3 class="dashboard-panel-title" style="margin-bottom: 14px;">+ Upload Bay Result Photo</h3>
+              <form id="uploadShowcaseForm" style="display: flex; flex-direction: column; gap: 12px;">
+                <div class="form-group">
+                  <label class="form-label" for="scTitleInput">Vehicle Name / Model *</label>
+                  <input type="text" class="form-input" id="scTitleInput" placeholder="e.g. Pearl White Toyota Fortuner" required />
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="scTagInput">Service / Location Tag</label>
+                  <input type="text" class="form-input" id="scTagInput" placeholder="e.g. Full Detailing + Ceramic" value="SM City Bicutan Bay" />
+                </div>
+                <div class="upload-drop-box" style="flex: 1;">
+                  <label class="form-label" for="scPhotoFile">Result Photo *</label>
+                  <input type="file" id="scPhotoFile" accept="image/*" required style="font-size: 0.8rem;" />
+                  <img id="scPhotoPreview" class="upload-preview-img" style="height: 190px;" alt="Result photo preview" />
+                </div>
+                <button type="submit" class="btn btn-primary" id="publishScBtn">Publish Result Photo</button>
+              </form>
+            </div>
+          </div>
+
+          <!-- Published Before & After List -->
+          <div class="dashboard-panel">
+            <div class="dashboard-panel-head">
+              <h3 class="dashboard-panel-title">Published Before &amp; After Transformations (<span id="adminBaCount">0</span>)</h3>
+            </div>
+            <div class="admin-gallery-grid" id="adminBaList"></div>
+          </div>
+
+          <!-- Published Fresh Out of Our Bays List -->
+          <div class="dashboard-panel">
+            <div class="dashboard-panel-head">
+              <h3 class="dashboard-panel-title">Published "Fresh Out of Our Bays" Photos (<span id="adminScCount">0</span>)</h3>
+            </div>
+            <div class="admin-gallery-grid" id="adminScList"></div>
+          </div>
+        </section>
+
+        <!-- ==================== VIEW 7: SMS ALERTS CONFIGURATION ==================== -->
+        <section class="admin-view" id="view-sms">
+          <div class="price-editor-banner">
+            <div>
+              <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                <strong style="font-size: 1rem;">Ready-for-Pickup SMS Client Notifications</strong>
+                <span class="status-badge status-confirmed" id="smsModeStatusBadge">Phone SMS Ready</span>
+              </div>
+              <p style="font-size: 0.84rem; color: var(--text-muted); margin-top: 4px;">
+                Ping clients via SMS as soon as their unit is marked <strong>Ready for Pickup</strong>. Works immediately via your counter phone's SMS app, or connect a <strong>Semaphore PH</strong> API key for 100% automatic background SMS sending.
+              </p>
+            </div>
+          </div>
+
+          <div class="sms-settings-grid">
+            <div class="dashboard-panel">
+              <h3 class="dashboard-panel-title" style="margin-bottom: 16px;">SMS Gateway &amp; Message Template</h3>
+              <form id="smsSettingsForm" style="display: flex; flex-direction: column; gap: 14px;">
+                <label style="display: flex; align-items: center; gap: 10px; font-size: 0.9rem; font-weight: 600; cursor: pointer;">
+                  <input type="checkbox" id="smsEnabledToggle" style="width: 18px; height: 18px;" />
+                  Enable Automatic Cloud SMS Gateway (Semaphore PH)
+                </label>
+
+                <label style="display: flex; align-items: center; gap: 10px; font-size: 0.88rem; color: var(--text-secondary); cursor: pointer;">
+                  <input type="checkbox" id="smsAutoReadyToggle" checked style="width: 18px; height: 18px;" />
+                  Auto-send SMS immediately when booking status changes to "Ready"
+                </label>
+
+                <div class="form-grid">
+                  <div class="form-group">
+                    <label class="form-label" for="smsApiKeyInput">Semaphore API Key (Optional)</label>
+                    <input type="password" class="form-input" id="smsApiKeyInput" placeholder="Paste Semaphore API key" autocomplete="off" />
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="smsSenderInput">Sender Name (Approved)</label>
+                    <input type="text" class="form-input" id="smsSenderInput" placeholder="e.g. BicutanAuto" />
+                  </div>
+                </div>
+
+                <div class="form-group">
+                  <label class="form-label" for="smsTemplateInput">Pickup SMS Message Template</label>
+                  <textarea class="form-textarea" id="smsTemplateInput" rows="4"></textarea>
+                  <small style="color: var(--text-muted); font-size: 0.76rem;">
+                    Placeholders: <code>{name}</code>, <code>{vehicle}</code>, <code>{refCode}</code>, <code>{total}</code>
+                  </small>
+                </div>
+
+                <div style="display: flex; gap: 10px; flex-wrap: wrap;" id="smsOwnerSaveWrap">
+                  <button type="submit" class="btn btn-primary">Save SMS Settings</button>
+                  <button type="button" class="btn btn-ghost btn-sm" id="clearSmsKeyBtn" style="color: #fb7185;">Clear API Key</button>
+                </div>
+              </form>
+            </div>
+
+            <div class="dashboard-panel">
+              <h3 class="dashboard-panel-title" style="margin-bottom: 12px;">Live Customer SMS Preview</h3>
+              <p style="font-size: 0.84rem; color: var(--text-muted); margin-bottom: 14px;">
+                This is the exact message your customer will receive when their vehicle is done:
+              </p>
+              <div class="sms-preview-bubble" id="smsPreviewBubble"></div>
+              <div style="margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border-subtle); font-size: 0.82rem; color: var(--text-muted); line-height: 1.6;">
+                <strong>How It Works:</strong><br />
+                1. Without an API key: marking a booking as <strong>Ready</strong> (or clicking <strong>SMS Ping</strong>) opens a 1-tap SMS popup that launches your phone's SMS app with the customer's number &amp; message pre-filled.<br />
+                2. With a Semaphore PH API key: marking a booking as <strong>Ready</strong> automatically texts the customer in the background!
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Modal: Send SMS Pickup Ping -->
+  <div class="modal-backdrop" id="smsNotifyModal" role="dialog" aria-modal="true" aria-labelledby="smsModalTitle">
+    <div class="modal-dialog">
+      <button type="button" class="modal-close" data-close-admin-modal="smsNotifyModal" aria-label="Close">&times;</button>
+      <span class="eyebrow">Unit Ready Notification</span>
+      <h3 id="smsModalTitle" style="font-family: var(--font-display); font-size: 1.95rem; font-style: italic; text-transform: uppercase;">
+        Ping Client via SMS
+      </h3>
+      <p id="smsModalMeta" style="font-size: 0.86rem; color: var(--text-muted); margin-top: 4px;"></p>
+
+      <div class="form-group" style="margin-top: 16px;">
+        <label class="form-label" for="smsModalPhone">Customer Mobile Number</label>
+        <input type="tel" class="form-input" id="smsModalPhone" placeholder="e.g. 0917 123 4567" />
+      </div>
+
+      <div class="form-group" style="margin-top: 12px;">
+        <label class="form-label" for="smsModalMessage">SMS Message</label>
+        <textarea class="form-textarea" id="smsModalMessage" rows="4"></textarea>
+      </div>
+
+      <div style="display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px;">
+        <button type="button" class="btn btn-primary" id="smsSendGatewayBtn" style="display: none;">Send via SMS Gateway</button>
+        <a href="#" class="btn btn-primary" id="smsOpenPhoneLink">Open Phone SMS App</a>
+        <button type="button" class="btn btn-outline" id="smsCopyTextBtn">Copy Message</button>
+        <button type="button" class="btn btn-ghost" id="smsMarkSentBtn">Mark as Notified ✓</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Adjust Booking Final Price -->
+  <div class="modal-backdrop" id="priceAdjustModal" role="dialog" aria-modal="true" aria-labelledby="priceAdjustTitle">
+    <div class="modal-dialog" style="max-width: 460px;">
+      <button type="button" class="modal-close" data-close-admin-modal="priceAdjustModal" aria-label="Close">&times;</button>
+      <span class="eyebrow">On-Site Inspection Quote</span>
+      <h3 id="priceAdjustTitle" style="font-family: var(--font-display); font-size: 1.9rem; font-style: italic; text-transform: uppercase;">
+        Adjust Final Price
+      </h3>
+      <p id="priceAdjustMeta" style="font-size: 0.86rem; color: var(--text-muted); margin-top: 4px;"></p>
+
+      <form id="priceAdjustForm" style="margin-top: 16px; display: flex; flex-direction: column; gap: 14px;">
+        <div class="form-group">
+          <label class="form-label" for="priceAdjustInput">Updated Final Total (₱ PHP) *</label>
+          <input type="number" min="0" step="1" class="form-input" id="priceAdjustInput" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="priceAdjustNote">Adjustment Reason / Notes (Optional)</label>
+          <input type="text" class="form-input" id="priceAdjustNote" placeholder="e.g. Heavy paint swirls / XL detailing adjustment" />
+        </div>
+        <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 6px;">
+          <button type="button" class="btn btn-ghost" data-close-admin-modal="priceAdjustModal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Adjusted Price</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Fullscreen QR Code Presentation Overlay -->
+  <div class="qr-fullscreen-overlay" id="qrFullscreenOverlay" role="dialog" aria-modal="true" aria-label="Customer Feedback QR Code Presentation">
+    <div class="qr-fullscreen-card">
+      <div style="font-family: var(--font-display); font-size: 1.9rem; font-weight: 800; font-style: italic; text-transform: uppercase;">
+        Bicutan Auto Exchange
+      </div>
+      <div style="font-size: 0.78rem; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--crimson-bright); margin-top: 2px;">
+        Carwash &amp; Detailing
+      </div>
+      <div class="qr-canvas-box">
+        <canvas id="fullscreenQrCanvas" aria-label="Fullscreen Feedback QR Code"></canvas>
+      </div>
+      <div style="font-family: var(--font-display); font-size: 1.85rem; font-weight: 800; font-style: italic; text-transform: uppercase;">
+        Scan to Leave Feedback!
+      </div>
+      <div style="color: #fbbf24; font-size: 1.5rem; letter-spacing: 4px; margin: 6px 0;">★★★★★</div>
+      <p style="font-size: 0.88rem; color: var(--text-secondary); margin-bottom: 18px;">
+        Rate your experience (1–5 stars) &amp; select the services you availed.
+      </p>
+      <div id="fullscreenQrUrlLabel" style="font-size: 0.74rem; color: var(--text-muted); word-break: break-all; margin-bottom: 18px;"></div>
+      <button type="button" class="btn btn-outline" id="closeQrFullscreenBtn" style="width: 100%;">
+        Close Fullscreen Display
+      </button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="js/config.js"></script>
+  <script src="js/pricing-data.js"></script>
+  <script src="js/qrcode-gen.js"></script>
+  <script src="js/admin.js"></script>
+</body>
+</html>

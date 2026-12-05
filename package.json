@@ -1,0 +1,12 @@
+{
+  "name": "bicutan-auto-exchange-website",
+  "version": "1.0.0",
+  "description": "Official working website and online booking system for Bicutan Auto Exchange — Carwash and Detailing",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

@@ -1,0 +1,132 @@
+{
+  "beforeAfter": [
+    {
+      "id": "ba-1",
+      "category": "exterior",
+      "badge": "Exterior",
+      "title": "Paint Correction & Mirror Hood Gloss",
+      "description": "Removed etched bird droppings and haze for crystal-clear sky reflection.",
+      "beforeSrc": "assets/gallery/hood-before.jpg",
+      "afterSrc": "assets/gallery/hood-after.jpg"
+    },
+    {
+      "id": "ba-2",
+      "category": "exterior",
+      "badge": "Exterior",
+      "title": "Asphalt & Lower-Panel Decontamination",
+      "description": "Safely dissolved stubborn road tar and mud splatter into deep gloss.",
+      "beforeSrc": "assets/gallery/asphalt-before.jpg",
+      "afterSrc": "assets/gallery/asphalt-after.jpg"
+    },
+    {
+      "id": "ba-3",
+      "category": "exterior",
+      "badge": "Ceramic",
+      "title": "Exterior Detailing & Gloss Polish",
+      "description": "Eliminated dullness and light scuffs along doors and quarter panels.",
+      "beforeSrc": "assets/gallery/sidebody-before.jpg",
+      "afterSrc": "assets/gallery/sidebody-after.jpg"
+    },
+    {
+      "id": "ba-4",
+      "category": "engine",
+      "badge": "Engine Bay",
+      "title": "Under-Hood Panel Deep Degreasing",
+      "description": "Stripped years of dark soot and oil stains back to factory silver.",
+      "beforeSrc": "assets/gallery/underhood-before.jpg",
+      "afterSrc": "assets/gallery/underhood-after.jpg"
+    },
+    {
+      "id": "ba-5",
+      "category": "interior-wheels",
+      "badge": "Wheels",
+      "title": "Wheel Well, Rim & Tire Detailing",
+      "description": "Flushed caked mud from fender arches, cleaned alloys, and dressed tires.",
+      "beforeSrc": "assets/gallery/wheelwell-before.jpg",
+      "afterSrc": "assets/gallery/wheelwell-after.jpg"
+    },
+    {
+      "id": "ba-6",
+      "category": "engine",
+      "badge": "Engine Bay",
+      "title": "Toyota VVT-i Engine Bay Detailing",
+      "description": "Full degreasing, safe rinse, and satin protective plastic dressing.",
+      "beforeSrc": "assets/gallery/vvti-before.jpg",
+      "afterSrc": "assets/gallery/vvti-after.jpg"
+    },
+    {
+      "id": "ba-7",
+      "category": "engine",
+      "badge": "Engine Bay",
+      "title": "Hyundai DOHC Engine Bay Wash",
+      "description": "Careful electrical-safe degreasing and showroom-ready bay finish.",
+      "beforeSrc": "assets/gallery/hyundai-before.jpg",
+      "afterSrc": "assets/gallery/hyundai-after.jpg"
+    },
+    {
+      "id": "ba-8",
+      "category": "engine",
+      "badge": "Engine Bay",
+      "title": "SUV DVVT Engine Bay Detailing",
+      "description": "Deep degrease removing heavy dust film with rich satin trim dressing.",
+      "beforeSrc": "assets/gallery/dvvt-before.jpg",
+      "afterSrc": "assets/gallery/dvvt-after.jpg"
+    },
+    {
+      "id": "ba-9",
+      "category": "engine",
+      "badge": "Bay Care",
+      "title": "Engine Wash w/ Degreaser",
+      "description": "Removed built-up dust and grease, finished with protective dressing.",
+      "beforeSrc": "assets/gallery/engine-before.jpg",
+      "afterSrc": "assets/gallery/engine-after.jpg"
+    },
+    {
+      "id": "ba-10",
+      "category": "interior-wheels",
+      "badge": "Interior",
+      "title": "Interior Detailing & Stain Extraction",
+      "description": "Deep fabric scrub lifting heavy grime and sweat stains from door panels.",
+      "beforeSrc": "assets/gallery/interior-before.jpg",
+      "afterSrc": "assets/gallery/interior-after.jpg"
+    },
+    {
+      "id": "ba-11",
+      "category": "exterior",
+      "badge": "Exterior",
+      "title": "Exterior Wash & Sap Removal",
+      "description": "Eliminated stubborn tree sap, droppings, and dull film to restore gloss.",
+      "beforeSrc": "assets/gallery/exterior-before.jpg",
+      "afterSrc": "assets/gallery/exterior-after.jpg"
+    },
+    {
+      "id": "ba-12",
+      "category": "interior-wheels",
+      "badge": "Motorcycle",
+      "title": "Motorcycle Wash + Gloss Wax",
+      "description": "Careful fairing wash, visor clarity, and high-gloss wax finish (350cc Below).",
+      "beforeSrc": "assets/gallery/moto-before.jpg",
+      "afterSrc": "assets/gallery/moto-after.jpg"
+    }
+  ],
+  "showcase": [
+    {
+      "id": "sc-1",
+      "tag": "SM City Bicutan Bay",
+      "title": "Nissan 370Z Coupe",
+      "src": "assets/gallery/showcase-370z.jpg"
+    },
+    {
+      "id": "sc-2",
+      "tag": "Mirror-Depth Reflection",
+      "title": "Black Toyota Vios",
+      "src": "assets/gallery/showcase-vios.jpg"
+    },
+    {
+      "id": "sc-3",
+      "tag": "Open Parking • Bldg. A",
+      "title": "Mitsubishi Mirage G4",
+      "src": "assets/gallery/showcase-mirage.jpg"
+    }
+  ]
+}

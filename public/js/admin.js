@@ -1,0 +1,1720 @@
+/**
+ * Bicutan Auto Exchange — Dedicated Owner / Admin / Staff Portal Controller
+ */
+(function () {
+  "use strict";
+
+  const CONFIG = window.BAE_CONFIG;
+  const DEFAULT_PRICING = JSON.parse(JSON.stringify(window.BAE_PRICING));
+  let DATA = JSON.parse(JSON.stringify(window.BAE_PRICING));
+  const LOCAL_BOOKINGS_KEY = "bae_bookings_v1";
+  const LOCAL_FEEDBACK_KEY = "bae_feedbacks_v1";
+  const LOCAL_PRICING_KEY = "bae_custom_pricing_v1";
+  const SESSION_ROLE_KEY = "bae_portal_role";
+
+  const VIEW_TITLES = {
+    overview: "Operations Overview",
+    bookings: "Bookings & Bay Queue",
+    feedbacks: "Customer Feedbacks",
+    qr: "Feedback QR Code",
+    prices: "Pricing & Rates Management",
+    gallery: "Gallery & Photo Manager",
+    sms: "SMS Client Notifications"
+  };
+
+  const DEFAULT_SMS_TEMPLATE =
+    "Hi {name}! Your vehicle ({vehicle}) is READY FOR PICKUP at Bicutan Auto Exchange (SM City Bicutan Bldg. A). Ref: {refCode} | Total: {total}. Thank you!";
+
+  const state = {
+    selectedLoginRole: "owner",
+    authenticatedRole: null, // "owner" | "staff"
+    activeView: "overview",
+    apiAvailable: false,
+    lanFeedbackUrl: null,
+    bookings: [],
+    feedbacks: [],
+    gallery: { beforeAfter: [], showcase: [] },
+    smsConfig: {
+      enabled: false,
+      hasApiKey: false,
+      apiKey: "",
+      senderName: "BicutanAuto",
+      autoSendOnReady: true,
+      messageTemplate: DEFAULT_SMS_TEMPLATE
+    },
+    activeSmsRef: null,
+    activePriceRef: null
+  };
+
+  // =========================================================================
+  // Helpers
+  // =========================================================================
+  function formatPeso(amount) {
+    return `${CONFIG.currency}${Number(amount || 0).toLocaleString("en-PH")}`;
+  }
+
+  function escapeHtml(str) {
+    return String(str ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#039;");
+  }
+
+  function todayIsoDate() {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  }
+
+  function generateRefCode() {
+    const now = new Date();
+    const yy = String(now.getFullYear()).slice(-2);
+    const mm = String(now.getMonth() + 1).padStart(2, "0");
+    return `BAE-${yy}${mm}-${Math.floor(1000 + Math.random() * 9000)}`;
+  }
+
+  function renderStarsText(rating) {
+    const r = Math.min(5, Math.max(1, Math.round(Number(rating) || 5)));
+    return "★".repeat(r) + "☆".repeat(5 - r);
+  }
+
+  function showToast(msg) {
+    const el = document.getElementById("toast");
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => el.classList.remove("show"), 2600);
+  }
+
+  function isOwner() {
+    return state.authenticatedRole === "owner";
+  }
+
+  // =========================================================================
+  // API + LocalStorage Layer
+  // =========================================================================
+  function readLocal(key, fallback = []) {
+    try {
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : fallback;
+    } catch {
+      return fallback;
+    }
+  }
+
+  function writeLocal(key, data) {
+    try {
+      localStorage.setItem(key, JSON.stringify(data));
+    } catch {
+      // ignore
+    }
+  }
+
+  async function detectApi() {
+    if (window.location.protocol === "file:") {
+      state.apiAvailable = false;
+      return;
+    }
+    try {
+      const res = await fetch("/api/health", { cache: "no-store" });
+      state.apiAvailable = res.ok;
+      if (res.ok) {
+        const info = await res.json();
+        state.lanFeedbackUrl = info.lanFeedbackUrl || null;
+      }
+    } catch {
+      state.apiAvailable = false;
+    }
+  }
+
+  async function fetchBookings() {
+    if (state.apiAvailable) {
+      try {
+        const res = await fetch("/api/bookings", { cache: "no-store" });
+        if (res.ok) {
+          const d = await res.json();
+          return Array.isArray(d.bookings) ? d.bookings : [];
+        }
+      } catch {
+        // fallback
+      }
+    }
+    return readLocal(LOCAL_BOOKINGS_KEY, []);
+  }
+
+  async function fetchFeedbacks() {
+    if (state.apiAvailable) {
+      try {
+        const res = await fetch("/api/feedbacks", { cache: "no-store" });
+        if (res.ok) {
+          const d = await res.json();
+          return Array.isArray(d.feedbacks) ? d.feedbacks : [];
+        }
+      } catch {
+        // fallback
+      }
+    }
+    return readLocal(LOCAL_FEEDBACK_KEY, []);
+  }
+
+  async function createWalkinBooking(payload) {
+    if (state.apiAvailable) {
+      try {
+        const res = await fetch("/api/bookings", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        if (res.ok) return (await res.json()).booking;
+      } catch {
+        // fallback
+      }
+    }
+    const booking = { ...payload, id: payload.refCode, createdAt: new Date().toISOString() };
+    const list = readLocal(LOCAL_BOOKINGS_KEY, []);
+    list.unshift(booking);
+    writeLocal(LOCAL_BOOKINGS_KEY, list);
+    return booking;
+  }
+
+  async function patchBookingRecord(refCode, updates) {
+    if (state.apiAvailable) {
+      try {
+        const res = await fetch(`/api/bookings/${encodeURIComponent(refCode)}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(updates)
+        });
+        if (res.ok) return await res.json();
+      } catch {
+        // fallback
+      }
+    }
+    const list = readLocal(LOCAL_BOOKINGS_KEY, []);
+    const found = list.find((b) => b.refCode === refCode);
+    if (found) {
+      Object.assign(found, updates);
+      writeLocal(LOCAL_BOOKINGS_KEY, list);
+      return { booking: found, smsResult: null };
+    }
+    return null;
+  }
+
+  async function fetchGalleryData() {
+    if (state.apiAvailable) {
+      try {
+        const res = await fetch("/api/gallery", { cache: "no-store" });
+        if (res.ok) {
+          const d = await res.json();
+          state.gallery = {
+            beforeAfter: Array.isArray(d.beforeAfter) ? d.beforeAfter : [],
+            showcase: Array.isArray(d.showcase) ? d.showcase : []
+          };
+          return;
+        }
+      } catch {
+        // fallback below
+      }
+    }
+  }
+
+  function compressImageFileToDataUrl(file, maxDim = 1400, quality = 0.85) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error("Could not read image file."));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error("Invalid image file."));
+        img.onload = () => {
+          let { width, height } = img;
+          if (width > maxDim || height > maxDim) {
+            const ratio = Math.min(maxDim / width, maxDim / height);
+            width = Math.round(width * ratio);
+            height = Math.round(height * ratio);
+          }
+          const canvas = document.createElement("canvas");
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, width, height);
+          resolve(canvas.toDataURL("image/jpeg", quality));
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function fetchSmsConfig() {
+    if (state.apiAvailable) {
+      try {
+        const res = await fetch("/api/sms/config", { cache: "no-store" });
+        if (res.ok) {
+          const d = await res.json();
+          if (d && d.config) {
+            state.smsConfig = d.config;
+            return;
+          }
+        }
+      } catch {
+        // fallback
+      }
+    }
+  }
+
+  async function saveSmsConfig(payload) {
+    if (state.apiAvailable) {
+      const res = await fetch("/api/sms/config", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      if (res.ok) {
+        const d = await res.json();
+        if (d && d.config) state.smsConfig = d.config;
+        return true;
+      }
+      throw new Error("Could not save SMS settings.");
+    }
+    state.smsConfig = { ...state.smsConfig, ...payload };
+    return true;
+  }
+
+  function normalizePhPhone(raw) {
+    const digits = String(raw || "").replace(/\D/g, "");
+    if (!digits) return "";
+    if (digits.startsWith("09") && digits.length === 11) return "+63" + digits.slice(1);
+    if (digits.startsWith("639") && digits.length === 12) return "+" + digits;
+    return digits;
+  }
+
+  function buildPickupSmsText(booking, customTemplate) {
+    const tpl = customTemplate || state.smsConfig.messageTemplate || DEFAULT_SMS_TEMPLATE;
+    const vehicle = booking.vehicleModel
+      ? `${booking.vehicleSizeLabel} - ${booking.vehicleModel}`
+      : booking.vehicleSizeLabel || "your vehicle";
+    const total = `PHP ${Number(booking.estimatedTotal || 0).toLocaleString("en-PH")}`;
+    return tpl
+      .replace(/\{name\}/g, booking.customerName || "Valued Customer")
+      .replace(/\{vehicle\}/g, vehicle)
+      .replace(/\{refCode\}/g, booking.refCode || "")
+      .replace(/\{total\}/g, total);
+  }
+
+  async function deleteBooking(refCode) {
+    if (state.apiAvailable) {
+      try {
+        const res = await fetch(`/api/bookings/${encodeURIComponent(refCode)}`, { method: "DELETE" });
+        if (res.ok) return true;
+      } catch {
+        // fallback
+      }
+    }
+    writeLocal(
+      LOCAL_BOOKINGS_KEY,
+      readLocal(LOCAL_BOOKINGS_KEY, []).filter((b) => b.refCode !== refCode)
+    );
+    return true;
+  }
+
+  async function fetchLivePricing() {
+    if (state.apiAvailable) {
+      try {
+        const res = await fetch("/api/pricing", { cache: "no-store" });
+        if (res.ok) {
+          const d = await res.json();
+          if (d && d.pricing && Array.isArray(d.pricing.vehicleSizes)) {
+            DATA = d.pricing;
+            return;
+          }
+          DATA = JSON.parse(JSON.stringify(DEFAULT_PRICING));
+          return;
+        }
+      } catch {
+        // fallback below
+      }
+    }
+    const localPricing = readLocal(LOCAL_PRICING_KEY, null);
+    DATA =
+      localPricing && Array.isArray(localPricing.vehicleSizes)
+        ? localPricing
+        : JSON.parse(JSON.stringify(DEFAULT_PRICING));
+  }
+
+  async function persistLivePricing(nextPricing) {
+    writeLocal(LOCAL_PRICING_KEY, nextPricing);
+    if (state.apiAvailable) {
+      try {
+        const res = await fetch("/api/pricing", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ pricing: nextPricing })
+        });
+        if (res.ok) {
+          const d = await res.json();
+          DATA = d.pricing || nextPricing;
+          return true;
+        }
+      } catch {
+        // fallback saved locally
+      }
+    }
+    DATA = nextPricing;
+    return true;
+  }
+
+  async function resetLivePricingToDefault() {
+    try {
+      localStorage.removeItem(LOCAL_PRICING_KEY);
+    } catch {
+      // ignore
+    }
+    if (state.apiAvailable) {
+      try {
+        await fetch("/api/pricing", { method: "DELETE" });
+      } catch {
+        // ignore
+      }
+    }
+    DATA = JSON.parse(JSON.stringify(DEFAULT_PRICING));
+  }
+
+  async function deleteFeedback(id) {
+    if (state.apiAvailable) {
+      try {
+        const res = await fetch(`/api/feedbacks/${encodeURIComponent(id)}`, { method: "DELETE" });
+        if (res.ok) return true;
+      } catch {
+        // fallback
+      }
+    }
+    writeLocal(
+      LOCAL_FEEDBACK_KEY,
+      readLocal(LOCAL_FEEDBACK_KEY, []).filter((f) => f.id !== id)
+    );
+    return true;
+  }
+
+  // =========================================================================
+  // Auth & Navigation
+  // =========================================================================
+  function enterDashboard(role) {
+    state.authenticatedRole = role;
+    sessionStorage.setItem(SESSION_ROLE_KEY, role);
+
+    document.getElementById("loginScreen").style.display = "none";
+    document.getElementById("dashboardShell").style.display = "grid";
+    document.getElementById("activeRoleText").textContent =
+      role === "owner" ? "Owner / Admin (Full Access)" : "Staff / Cashier Mode";
+
+    // Toggle owner-only delete columns visibility
+    document.querySelectorAll(".owner-only-col").forEach((el) => {
+      el.style.display = isOwner() ? "" : "none";
+    });
+
+    document.getElementById("topbarDate").textContent = new Date().toLocaleDateString("en-PH", {
+      weekday: "long",
+      year: "numeric",
+      month: "long",
+      day: "numeric"
+    });
+
+    renderPriceReference();
+    refreshAllData();
+
+    // Respect URL hash like #qr or #bookings
+    const hashView = window.location.hash.replace("#", "");
+    if (VIEW_TITLES[hashView]) {
+      switchView(hashView);
+    } else {
+      switchView("overview");
+    }
+  }
+
+  function logout() {
+    state.authenticatedRole = null;
+    sessionStorage.removeItem(SESSION_ROLE_KEY);
+    document.getElementById("dashboardShell").style.display = "none";
+    document.getElementById("loginScreen").style.display = "flex";
+    document.getElementById("portalPinInput").value = "";
+    document.getElementById("loginError").textContent = "";
+    closeMobileSidebar();
+  }
+
+  function switchView(viewName) {
+    if (!VIEW_TITLES[viewName]) return;
+    state.activeView = viewName;
+    document.getElementById("topbarTitle").textContent = VIEW_TITLES[viewName];
+
+    document.querySelectorAll("#sidebarNav .sidebar-link").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.view === viewName);
+    });
+    document.querySelectorAll(".admin-view").forEach((sec) => {
+      sec.classList.toggle("active", sec.id === `view-${viewName}`);
+    });
+
+    if (viewName === "qr") {
+      renderQrCodes();
+    }
+    closeMobileSidebar();
+  }
+
+  function openMobileSidebar() {
+    document.getElementById("adminSidebar").classList.add("open");
+    document.getElementById("sidebarBackdrop").classList.add("open");
+  }
+
+  function closeMobileSidebar() {
+    document.getElementById("adminSidebar").classList.remove("open");
+    document.getElementById("sidebarBackdrop").classList.remove("open");
+  }
+
+  // =========================================================================
+  // Data Refresh & Rendering
+  // =========================================================================
+  async function refreshAllData() {
+    await detectApi();
+    const badge = document.getElementById("storageModeBadge");
+    badge.textContent = state.apiAvailable ? "Live Server Database" : "Local Browser Storage";
+    badge.className = `status-badge ${state.apiAvailable ? "status-completed" : "status-pending"}`;
+
+    const [bookings, feedbacks] = await Promise.all([
+      fetchBookings(),
+      fetchFeedbacks(),
+      fetchLivePricing(),
+      fetchGalleryData(),
+      fetchSmsConfig()
+    ]);
+    state.bookings = bookings;
+    state.feedbacks = feedbacks;
+
+    renderOverview();
+    renderBookingsTable();
+    renderFeedbacksView();
+    renderPriceReference();
+    renderGalleryManagerView();
+    renderSmsSettingsView();
+    if (state.activeView === "qr") renderQrCodes();
+  }
+
+  function computeFeedbackStats(list) {
+    const count = list.length;
+    let sum = 0;
+    let fiveStar = 0;
+    const serviceCounts = {};
+    list.forEach((f) => {
+      const r = Math.min(5, Math.max(1, Math.round(Number(f.rating) || 5)));
+      sum += r;
+      if (r === 5) fiveStar++;
+      (f.services || []).forEach((s) => {
+        serviceCounts[s] = (serviceCounts[s] || 0) + 1;
+      });
+    });
+    return {
+      count,
+      average: count ? (sum / count).toFixed(1) : "0.0",
+      fiveStar,
+      serviceCounts
+    };
+  }
+
+  function renderOverview() {
+    const today = todayIsoDate();
+    const bookings = state.bookings;
+    const activeQueue = bookings.filter((b) => ["Pending", "Confirmed", "In Bay", "Ready"].includes(b.status));
+    const todayBookings = bookings.filter((b) => b.date === today);
+    const completed = bookings.filter((b) => b.status === "Completed");
+    const revenue = bookings
+      .filter((b) => b.status !== "Cancelled")
+      .reduce((sum, b) => sum + Number(b.estimatedTotal || 0), 0);
+    const fbStats = computeFeedbackStats(state.feedbacks);
+
+    document.getElementById("overviewKpis").innerHTML = `
+      <div class="kpi-card">
+        <div class="kpi-val" style="color: #fda4af;">${activeQueue.length}</div>
+        <div class="kpi-label">Active Bay Queue</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-val">${todayBookings.length}</div>
+        <div class="kpi-label">Scheduled Today</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-val" style="color: #86efac;">${completed.length}</div>
+        <div class="kpi-label">Completed Jobs</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-val" style="color: #7dd3fc;">${formatPeso(revenue)}</div>
+        <div class="kpi-label">Est. Total Revenue</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-val" style="color: #fbbf24;">${fbStats.average} ★</div>
+        <div class="kpi-label">Avg Rating (${fbStats.count} reviews)</div>
+      </div>`;
+
+    const queueBody = document.getElementById("overviewQueueBody");
+    const statuses = ["Pending", "Confirmed", "In Bay", "Ready", "Completed", "Cancelled"];
+
+    if (!activeQueue.length) {
+      queueBody.innerHTML = `<tr><td colspan="4" style="text-align:center; padding:26px; color:var(--text-muted);">No vehicles currently in the active queue.</td></tr>`;
+    } else {
+      queueBody.innerHTML = activeQueue
+        .slice(0, 6)
+        .map(
+          (b) => `
+          <tr>
+            <td>
+              <strong style="color:#fda4af;">${escapeHtml(b.refCode)}</strong>
+              <div style="font-size:0.76rem; color:var(--text-muted);">${escapeHtml(b.date)} • ${escapeHtml(b.timeSlot)}</div>
+            </td>
+            <td>
+              <strong>${escapeHtml(b.customerName)}</strong>
+              <div style="font-size:0.76rem; color:#cbd5e1;">${escapeHtml(b.vehicleSizeLabel)}${b.vehicleModel ? " • " + escapeHtml(b.vehicleModel) : ""}</div>
+            </td>
+            <td>
+              <div class="price-cell-admin">
+                <strong>${formatPeso(b.estimatedTotal)}</strong>
+                <button type="button" class="mini-action-btn" data-adjust-price="${escapeHtml(b.refCode)}">Adjust ₱</button>
+              </div>
+            </td>
+            <td>
+              <div style="display:flex; flex-direction:column; gap:6px; align-items:flex-start;">
+                <select class="form-select" style="padding:6px 8px; font-size:0.78rem; min-width:120px;" data-status-ref="${escapeHtml(b.refCode)}">
+                  ${statuses.map((st) => `<option value="${st}" ${b.status === st ? "selected" : ""}>${st}</option>`).join("")}
+                </select>
+                <button type="button" class="mini-action-btn ${b.smsNotified ? "sms-sent" : ""}" data-sms-ping="${escapeHtml(b.refCode)}">
+                  ${b.smsNotified ? "✓ SMS Sent" : "SMS Ping"}
+                </button>
+              </div>
+            </td>
+          </tr>`
+        )
+        .join("");
+    }
+
+    const fbList = document.getElementById("overviewFeedbackList");
+    if (!state.feedbacks.length) {
+      fbList.innerHTML = `<div style="color:var(--text-muted); font-size:0.86rem; text-align:center; padding:20px;">No customer feedbacks submitted yet.</div>`;
+    } else {
+      fbList.innerHTML = state.feedbacks
+        .slice(0, 4)
+        .map(
+          (f) => `
+          <div style="background:var(--bg-secondary); border:1px solid var(--border-subtle); border-radius:12px; padding:14px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+              <strong>${escapeHtml(f.customerName || "Verified Customer")}</strong>
+              <span style="color:#fbbf24; font-size:0.9rem;">${renderStarsText(f.rating)}</span>
+            </div>
+            <p style="font-size:0.84rem; color:var(--text-secondary); margin-bottom:8px;">
+              ${f.comment ? `"${escapeHtml(f.comment)}"` : `Rated ${f.rating} out of 5 stars.`}
+            </p>
+            <div class="review-tags">
+              ${(f.services || []).map((s) => `<span class="review-tag">${escapeHtml(s)}</span>`).join("")}
+            </div>
+          </div>`
+        )
+        .join("");
+    }
+  }
+
+  function getFilteredBookings() {
+    const search = (document.getElementById("bookingSearch").value || "").trim().toLowerCase();
+    const dateVal = document.getElementById("bookingDateFilter").value;
+    const statusVal = document.getElementById("bookingStatusFilter").value;
+
+    return state.bookings.filter((b) => {
+      if (statusVal !== "all" && b.status !== statusVal) return false;
+      if (dateVal && b.date !== dateVal) return false;
+      if (!search) return true;
+      const hay = `${b.refCode} ${b.customerName} ${b.customerPhone} ${b.vehicleModel} ${b.vehicleSizeLabel}`.toLowerCase();
+      return hay.includes(search);
+    });
+  }
+
+  function renderBookingsTable() {
+    const filtered = getFilteredBookings();
+    const tbody = document.getElementById("bookingsTableBody");
+    const statuses = ["Pending", "Confirmed", "In Bay", "Ready", "Completed", "Cancelled"];
+
+    if (!filtered.length) {
+      tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:32px; color:var(--text-muted);">No bookings match the current filters.</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = filtered
+      .map((b) => {
+        const servicesText =
+          (b.services || []).map((s) => escapeHtml(s.name)).join(", ") || "General Assessment";
+        return `
+          <tr>
+            <td>
+              <strong style="color:#fda4af;">${escapeHtml(b.refCode)}</strong>
+              <div style="font-size:0.78rem; color:var(--text-muted);">${escapeHtml(b.date)} • ${escapeHtml(b.timeSlot)}</div>
+              <div style="font-size:0.72rem; color:var(--text-muted);">${escapeHtml(b.visitType || "")}</div>
+            </td>
+            <td>
+              <strong>${escapeHtml(b.customerName)}</strong>
+              <div style="font-size:0.78rem; color:var(--text-muted);">${escapeHtml(b.customerPhone || "Walk-In")}</div>
+              <div style="font-size:0.78rem; color:#cbd5e1;">${escapeHtml(b.vehicleSizeLabel)}${b.vehicleModel ? " • " + escapeHtml(b.vehicleModel) : ""}</div>
+            </td>
+            <td style="max-width:250px;">
+              <div>${servicesText}</div>
+              ${b.notes ? `<div style="font-size:0.75rem; color:#fcd34d; margin-top:4px;">Note: ${escapeHtml(b.notes)}</div>` : ""}
+            </td>
+            <td>
+              <div class="price-cell-admin">
+                <strong>${formatPeso(b.estimatedTotal)}</strong>
+                ${b.priceAdjusted ? `<span style="font-size:0.7rem; color:#fcd34d;">Adjusted</span>` : ""}
+                <button type="button" class="mini-action-btn" data-adjust-price="${escapeHtml(b.refCode)}">Adjust ₱</button>
+              </div>
+            </td>
+            <td>
+              <div style="display:flex; flex-direction:column; gap:6px; align-items:flex-start;">
+                <select class="form-select" style="padding:6px 8px; font-size:0.78rem; min-width:125px;" data-status-ref="${escapeHtml(b.refCode)}">
+                  ${statuses.map((st) => `<option value="${st}" ${b.status === st ? "selected" : ""}>${st}</option>`).join("")}
+                </select>
+                <button type="button" class="mini-action-btn ${b.smsNotified ? "sms-sent" : ""}" data-sms-ping="${escapeHtml(b.refCode)}">
+                  ${b.smsNotified ? "✓ SMS Sent" : "SMS Ping"}
+                </button>
+              </div>
+            </td>
+            <td class="owner-only-col" style="${isOwner() ? "" : "display:none;"}">
+              <button type="button" class="btn btn-ghost btn-sm" style="color:#fb7185;" data-delete-booking="${escapeHtml(b.refCode)}">Delete</button>
+            </td>
+          </tr>`;
+      })
+      .join("");
+  }
+
+  function renderFeedbacksView() {
+    const stats = computeFeedbackStats(state.feedbacks);
+    const satPct = stats.count ? Math.round((stats.fiveStar / stats.count) * 100) : 0;
+
+    document.getElementById("feedbackKpis").innerHTML = `
+      <div class="kpi-card">
+        <div class="kpi-val" style="color: #fbbf24;">${stats.average} ★</div>
+        <div class="kpi-label">Average Rating</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-val">${stats.count}</div>
+        <div class="kpi-label">Total Customer Reviews</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-val" style="color: #86efac;">${stats.fiveStar}</div>
+        <div class="kpi-label">5-Star Ratings</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-val" style="color: #fda4af;">${satPct}%</div>
+        <div class="kpi-label">5-Star Satisfaction Rate</div>
+      </div>`;
+
+    // Most reviewed services breakdown
+    const topServices = Object.entries(stats.serviceCounts)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 8);
+    const breakdownEl = document.getElementById("serviceBreakdownList");
+    breakdownEl.innerHTML = topServices.length
+      ? topServices
+          .map(
+            ([name, count]) => `
+            <div class="service-breakdown-item">
+              <span>${escapeHtml(name)}</span>
+              <strong style="color:#fda4af;">${count}</strong>
+            </div>`
+          )
+          .join("")
+      : `<div style="color:var(--text-muted); font-size:0.86rem;">No service feedback data yet.</div>`;
+
+    const starFilter = document.getElementById("feedbackStarFilter").value;
+    const filtered = state.feedbacks.filter((f) => starFilter === "all" || Number(f.rating) === Number(starFilter));
+    const tbody = document.getElementById("feedbacksTableBody");
+
+    if (!filtered.length) {
+      tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; padding:28px; color:var(--text-muted);">No feedback records match this filter.</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = filtered
+      .map((f) => {
+        const dt = f.createdAt
+          ? new Date(f.createdAt).toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric" })
+          : "";
+        const tags = (f.services || []).map((s) => `<span class="review-tag">${escapeHtml(s)}</span>`).join(" ");
+        return `
+          <tr>
+            <td>
+              <div style="color:#fbbf24; font-size:0.95rem;">${renderStarsText(f.rating)}</div>
+              <div style="font-size:0.76rem; color:var(--text-muted);">${escapeHtml(dt)}</div>
+            </td>
+            <td>
+              <strong>${escapeHtml(f.customerName || "Verified Customer")}</strong>
+              <div style="font-size:0.76rem; color:var(--text-muted);">${escapeHtml(f.vehicleType || "—")}</div>
+            </td>
+            <td style="max-width:220px;"><div class="review-tags">${tags}</div></td>
+            <td style="max-width:260px; color:var(--text-secondary);">${escapeHtml(f.comment || "—")}</td>
+            <td class="owner-only-col" style="${isOwner() ? "" : "display:none;"}">
+              <button type="button" class="btn btn-ghost btn-sm" style="color:#fb7185;" data-delete-fb="${escapeHtml(f.id)}">Delete</button>
+            </td>
+          </tr>`;
+      })
+      .join("");
+  }
+
+  // =========================================================================
+  // QR Code Presenter
+  // =========================================================================
+  function getDefaultFeedbackUrl() {
+    if (window.location.protocol === "file:") {
+      return "https://bicutanautoexchange.ph/feedback.html";
+    }
+    const isLocalhost = ["localhost", "127.0.0.1"].includes(window.location.hostname);
+    if (isLocalhost && state.lanFeedbackUrl) {
+      return state.lanFeedbackUrl;
+    }
+    return `${window.location.origin}/feedback.html`;
+  }
+
+  function renderQrCodes(customUrl) {
+    const input = document.getElementById("qrTargetUrlInput");
+    const url = (customUrl || (input && input.value.trim()) || getDefaultFeedbackUrl()).trim();
+    if (input && !input.value.trim()) input.value = url;
+
+    const ownerCanvas = document.getElementById("ownerQrCanvas");
+    const fsCanvas = document.getElementById("fullscreenQrCanvas");
+    const fsLabel = document.getElementById("fullscreenQrUrlLabel");
+
+    if (window.BAE_QR && ownerCanvas) {
+      try {
+        window.BAE_QR.renderToCanvas(ownerCanvas, url, 240);
+        if (fsCanvas) window.BAE_QR.renderToCanvas(fsCanvas, url, 290);
+        if (fsLabel) fsLabel.textContent = url;
+      } catch (err) {
+        showToast(err.message || "Could not generate QR code");
+      }
+    }
+  }
+
+  // =========================================================================
+  // Owner Live Price Editor & Staff Price Reference View
+  // =========================================================================
+  function numInputHtml(attrs, val, wide = false) {
+    if (!isOwner()) {
+      return `<strong>${formatPeso(val)}</strong>`;
+    }
+    return `<span class="price-input-wrap">₱<input type="number" min="0" step="1" class="price-input${wide ? " wide" : ""}" value="${Number(val || 0)}" ${attrs} /></span>`;
+  }
+
+  function renderPriceReference() {
+    const editable = isOwner();
+
+    const accessBadge = document.getElementById("pricingAccessBadge");
+    const bannerDesc = document.getElementById("pricingBannerDesc");
+    const ownerActions = document.getElementById("ownerPriceActions");
+    if (accessBadge) {
+      accessBadge.textContent = editable ? "Owner Edit Mode" : "Staff Read-Only";
+      accessBadge.className = `status-badge ${editable ? "status-completed" : "status-pending"}`;
+    }
+    if (bannerDesc) {
+      bannerDesc.innerHTML = editable
+        ? "Edit any rate below and click <strong>Save All Price Changes</strong>. Updates go live immediately on the customer website and booking calculator."
+        : "Read-only price reference for cashier & bay staff. Sign in as <strong>Owner / Admin</strong> to modify rates.";
+    }
+    if (ownerActions) {
+      ownerActions.style.display = editable ? "flex" : "none";
+    }
+
+    // 1. Express Car Wash Matrix
+    const matrix = document.getElementById("adminPriceMatrix");
+    const headers = DATA.expressServices.map((s) => `<th>${escapeHtml(s.name)}</th>`).join("");
+    const rows = DATA.vehicleSizes
+      .map(
+        (v) => `
+        <tr>
+          <td>
+            <strong>${escapeHtml(v.name)}</strong>
+            <div style="font-size:0.74rem; color:var(--text-muted);">${escapeHtml(v.examples)}</div>
+          </td>
+          ${DATA.expressServices
+            .map(
+              (s) =>
+                `<td class="price-cell">${numInputHtml(`data-price-type="express" data-vid="${escapeHtml(v.id)}" data-skey="${escapeHtml(s.key)}"`, v.express[s.key])}</td>`
+            )
+            .join("")}
+        </tr>`
+      )
+      .join("");
+    matrix.innerHTML = `<thead><tr><th>Vehicle Size</th>${headers}</tr></thead><tbody>${rows}</tbody>`;
+
+    // 2. Detailing Packages Table
+    const detTable = document.getElementById("adminDetailingRefTable");
+    detTable.innerHTML = `
+      <thead><tr><th>Package</th><th>Small</th><th>Medium</th><th>Large</th></tr></thead>
+      <tbody>
+        ${DATA.detailingPackages
+          .map(
+            (p) => `
+            <tr>
+              <td>
+                <strong>${escapeHtml(p.name)}</strong>
+                <div style="font-size:0.74rem; color:var(--text-muted);">${escapeHtml(p.subtitle)}</div>
+              </td>
+              <td>${numInputHtml(`data-price-type="detailing" data-pkg="${escapeHtml(p.id)}" data-tier="small"`, p.prices.small, true)}</td>
+              <td>${numInputHtml(`data-price-type="detailing" data-pkg="${escapeHtml(p.id)}" data-tier="medium"`, p.prices.medium, true)}</td>
+              <td>${numInputHtml(`data-price-type="detailing" data-pkg="${escapeHtml(p.id)}" data-tier="large"`, p.prices.large, true)}</td>
+            </tr>`
+          )
+          .join("")}
+      </tbody>`;
+
+    // 3. Motorcycles & Per-Panel Add-ons
+    const miscEl = document.getElementById("adminMiscRefList");
+    const motoHtml = DATA.motorcycleRates
+      .map(
+        (m) => `
+        <div class="service-breakdown-item">
+          <div>
+            <strong>Motorcycle (${escapeHtml(m.category)}) — Wash</strong>
+            <div style="font-size:0.74rem; color:var(--text-muted);">${escapeHtml(m.examples)}</div>
+          </div>
+          ${numInputHtml(`data-price-type="moto" data-mid="${escapeHtml(m.id)}" data-field="washPrice"`, m.washPrice)}
+        </div>
+        <div class="service-breakdown-item">
+          <div>
+            <strong>Motorcycle (${escapeHtml(m.category)}) — With Wax</strong>
+          </div>
+          ${numInputHtml(`data-price-type="moto" data-mid="${escapeHtml(m.id)}" data-field="withWaxPrice"`, m.withWaxPrice)}
+        </div>`
+      )
+      .join("");
+
+    const panelHtml = DATA.perPanelAddons
+      .map(
+        (a) => `
+        <div class="service-breakdown-item">
+          <div>
+            <strong>${escapeHtml(a.name)}</strong>
+            <div style="font-size:0.74rem; color:var(--text-muted);">${escapeHtml(a.unit)}</div>
+          </div>
+          ${numInputHtml(`data-price-type="panel" data-aid="${escapeHtml(a.id)}"`, a.price)}
+        </div>`
+      )
+      .join("");
+
+    miscEl.innerHTML = motoHtml + panelHtml;
+
+    // 4. Back to Zero Grid
+    const btzGrid = document.getElementById("adminBtzGrid");
+    if (btzGrid) {
+      btzGrid.innerHTML = DATA.vehicleSizes
+        .map(
+          (v) => `
+          <div class="btz-edit-card">
+            <div>
+              <strong style="font-size:0.86rem;">${escapeHtml(v.code)} — ${escapeHtml(v.shortName)}</strong>
+            </div>
+            <div>${numInputHtml(`data-price-type="btz" data-vid="${escapeHtml(v.id)}"`, v.backToZero)}</div>
+          </div>`
+        )
+        .join("");
+    }
+
+    // 5. Armor All Flat Labor + Labor Matrix
+    const armorSvc = DATA.laborServices.find((l) => l.id === "armor-all-labor");
+    const armorWrap = document.getElementById("adminArmorAllLaborWrap");
+    if (armorWrap && armorSvc) {
+      armorWrap.innerHTML = `
+        <div style="display:flex; align-items:center; gap:10px; font-size:0.86rem;">
+          <span>Armor All Flat Labor:</span>
+          ${numInputHtml(`data-price-type="armor-labor"`, armorSvc.flatPrice)}
+        </div>`;
+    }
+
+    const laborMatrix = document.getElementById("adminLaborMatrix");
+    if (laborMatrix) {
+      laborMatrix.innerHTML = `
+        <thead>
+          <tr>
+            <th>Vehicle Size</th>
+            <th>Handwax Labor</th>
+            <th>Seat Cover Removal</th>
+            <th>Seat Cover Install</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${DATA.vehicleSizes
+            .map(
+              (v) => `
+              <tr>
+                <td><strong>${escapeHtml(v.name)} (${escapeHtml(v.code)})</strong></td>
+                <td>${numInputHtml(`data-price-type="labor" data-vid="${escapeHtml(v.id)}" data-lkey="handwaxLabor"`, v.labor.handwaxLabor)}</td>
+                <td>${numInputHtml(`data-price-type="labor" data-vid="${escapeHtml(v.id)}" data-lkey="seatCoverRemoval"`, v.labor.seatCoverRemoval)}</td>
+                <td>${numInputHtml(`data-price-type="labor" data-vid="${escapeHtml(v.id)}" data-lkey="seatCoverInstall"`, v.labor.seatCoverInstall)}</td>
+              </tr>`
+            )
+            .join("")}
+        </tbody>`;
+    }
+  }
+
+  function collectEditedPricing() {
+    const next = JSON.parse(JSON.stringify(DATA));
+    const parseVal = (el) => {
+      const n = Number(el.value);
+      if (!Number.isFinite(n) || n < 0) throw new Error("All prices must be valid numbers (0 or higher).");
+      return Math.round(n);
+    };
+
+    document.querySelectorAll('#view-prices input[data-price-type]').forEach((input) => {
+      const type = input.dataset.priceType;
+      const val = parseVal(input);
+
+      if (type === "express") {
+        const v = next.vehicleSizes.find((x) => x.id === input.dataset.vid);
+        if (v) v.express[input.dataset.skey] = val;
+      } else if (type === "detailing") {
+        const p = next.detailingPackages.find((x) => x.id === input.dataset.pkg);
+        if (p) p.prices[input.dataset.tier] = val;
+      } else if (type === "moto") {
+        const m = next.motorcycleRates.find((x) => x.id === input.dataset.mid);
+        if (m) m[input.dataset.field] = val;
+      } else if (type === "panel") {
+        const a = next.perPanelAddons.find((x) => x.id === input.dataset.aid);
+        if (a) a.price = val;
+      } else if (type === "btz") {
+        const v = next.vehicleSizes.find((x) => x.id === input.dataset.vid);
+        if (v) v.backToZero = val;
+      } else if (type === "armor-labor") {
+        const l = next.laborServices.find((x) => x.id === "armor-all-labor");
+        if (l) l.flatPrice = val;
+      } else if (type === "labor") {
+        const v = next.vehicleSizes.find((x) => x.id === input.dataset.vid);
+        if (v) v.labor[input.dataset.lkey] = val;
+      }
+    });
+
+    return next;
+  }
+
+  // =========================================================================
+  // Owner Gallery & Photo Upload Manager View
+  // =========================================================================
+  function renderGalleryManagerView() {
+    const editable = isOwner();
+    const badge = document.getElementById("galleryAccessBadge");
+    const desc = document.getElementById("galleryBannerDesc");
+    const formsWrap = document.getElementById("ownerUploadForms");
+
+    if (badge) {
+      badge.textContent = editable ? "Owner Upload Mode" : "Staff Read-Only";
+      badge.className = `status-badge ${editable ? "status-completed" : "status-pending"}`;
+    }
+    if (desc) {
+      desc.innerHTML = editable
+        ? "Upload new real customer <strong>Before &amp; After</strong> pairs or <strong>Fresh Out of Our Bays</strong> result photos directly from your phone or computer. Published photos appear immediately on the customer website."
+        : "Read-only gallery preview. Sign in as <strong>Owner / Admin</strong> to upload or remove shop photos.";
+    }
+    if (formsWrap) {
+      formsWrap.style.display = editable ? "grid" : "none";
+    }
+
+    const baItems = state.gallery.beforeAfter || [];
+    const scItems = state.gallery.showcase || [];
+    const baCountEl = document.getElementById("adminBaCount");
+    const scCountEl = document.getElementById("adminScCount");
+    if (baCountEl) baCountEl.textContent = String(baItems.length);
+    if (scCountEl) scCountEl.textContent = String(scItems.length);
+
+    const baList = document.getElementById("adminBaList");
+    if (baList) {
+      baList.innerHTML = baItems.length
+        ? baItems
+            .map(
+              (item) => `
+              <div class="admin-gallery-item">
+                <div class="admin-gallery-thumbs">
+                  <img src="${escapeHtml(item.beforeSrc)}" alt="Before" loading="lazy" />
+                  <img src="${escapeHtml(item.afterSrc)}" alt="After" loading="lazy" />
+                </div>
+                <div class="admin-gallery-meta">
+                  <div>
+                    <strong style="font-size:0.86rem;">${escapeHtml(item.title)}</strong>
+                    <div style="font-size:0.74rem; color:var(--text-muted); margin-top:2px;">${escapeHtml(item.category)} • ${escapeHtml(item.badge || "")}</div>
+                  </div>
+                  ${
+                    editable
+                      ? `<button type="button" class="btn btn-ghost btn-sm" style="color:#fb7185; padding:4px 8px;" data-del-gallery-type="before-after" data-del-gallery-id="${escapeHtml(item.id)}">Delete</button>`
+                      : ""
+                  }
+                </div>
+              </div>`
+            )
+            .join("")
+        : `<div style="color:var(--text-muted); font-size:0.86rem;">No Before &amp; After items published yet.</div>`;
+    }
+
+    const scList = document.getElementById("adminScList");
+    if (scList) {
+      scList.innerHTML = scItems.length
+        ? scItems
+            .map(
+              (item) => `
+              <div class="admin-gallery-item">
+                <div class="admin-gallery-thumbs single">
+                  <img src="${escapeHtml(item.src)}" alt="${escapeHtml(item.title)}" loading="lazy" />
+                </div>
+                <div class="admin-gallery-meta">
+                  <div>
+                    <strong style="font-size:0.86rem;">${escapeHtml(item.title)}</strong>
+                    <div style="font-size:0.74rem; color:var(--text-muted); margin-top:2px;">${escapeHtml(item.tag || "")}</div>
+                  </div>
+                  ${
+                    editable
+                      ? `<button type="button" class="btn btn-ghost btn-sm" style="color:#fb7185; padding:4px 8px;" data-del-gallery-type="showcase" data-del-gallery-id="${escapeHtml(item.id)}">Delete</button>`
+                      : ""
+                  }
+                </div>
+              </div>`
+            )
+            .join("")
+        : `<div style="color:var(--text-muted); font-size:0.86rem;">No bay result photos published yet.</div>`;
+    }
+  }
+
+  // =========================================================================
+  // SMS Settings, Pickup Ping Modal & Price Adjust Modal
+  // =========================================================================
+  function updateSmsPreviewBubble() {
+    const tpl = document.getElementById("smsTemplateInput")?.value || state.smsConfig.messageTemplate;
+    const bubble = document.getElementById("smsPreviewBubble");
+    if (!bubble) return;
+    bubble.textContent = buildPickupSmsText(
+      {
+        customerName: "Mark Santos",
+        vehicleSizeLabel: "X Large Midsize SUV",
+        vehicleModel: "Toyota Fortuner NGA 4821",
+        refCode: "BAE-2612-1042",
+        estimatedTotal: 10999
+      },
+      tpl
+    );
+  }
+
+  function renderSmsSettingsView() {
+    const cfg = state.smsConfig;
+    const enabledEl = document.getElementById("smsEnabledToggle");
+    const autoEl = document.getElementById("smsAutoReadyToggle");
+    const keyEl = document.getElementById("smsApiKeyInput");
+    const senderEl = document.getElementById("smsSenderInput");
+    const tplEl = document.getElementById("smsTemplateInput");
+    const statusBadge = document.getElementById("smsModeStatusBadge");
+    const saveWrap = document.getElementById("smsOwnerSaveWrap");
+
+    if (!enabledEl) return;
+    enabledEl.checked = Boolean(cfg.enabled);
+    autoEl.checked = cfg.autoSendOnReady !== false;
+    keyEl.value = cfg.apiKey || "";
+    senderEl.value = cfg.senderName || "BicutanAuto";
+    tplEl.value = cfg.messageTemplate || DEFAULT_SMS_TEMPLATE;
+
+    const gatewayReady = Boolean(cfg.enabled && cfg.hasApiKey);
+    statusBadge.textContent = gatewayReady ? "Auto Cloud SMS Active" : "Phone SMS Mode (1-Tap)";
+    statusBadge.className = `status-badge ${gatewayReady ? "status-completed" : "status-confirmed"}`;
+
+    const editable = isOwner();
+    [enabledEl, autoEl, keyEl, senderEl, tplEl].forEach((el) => (el.disabled = !editable));
+    if (saveWrap) saveWrap.style.display = editable ? "flex" : "none";
+
+    updateSmsPreviewBubble();
+  }
+
+  function updatePhoneSmsHref() {
+    const phone = normalizePhPhone(document.getElementById("smsModalPhone").value);
+    const msg = document.getElementById("smsModalMessage").value;
+    const link = document.getElementById("smsOpenPhoneLink");
+    if (phone) {
+      link.href = `sms:${phone}?body=${encodeURIComponent(msg)}`;
+      link.style.opacity = "1";
+      link.style.pointerEvents = "auto";
+    } else {
+      link.href = "#";
+      link.style.opacity = "0.5";
+      link.style.pointerEvents = "none";
+    }
+  }
+
+  function openSmsModal(booking) {
+    if (!booking) return;
+    state.activeSmsRef = booking.refCode;
+    document.getElementById("smsModalMeta").textContent = `${booking.refCode} • ${booking.customerName} (${booking.vehicleSizeLabel})`;
+    document.getElementById("smsModalPhone").value = booking.customerPhone && booking.customerPhone !== "Walk-In" ? booking.customerPhone : "";
+    document.getElementById("smsModalMessage").value = buildPickupSmsText(booking);
+
+    const gwBtn = document.getElementById("smsSendGatewayBtn");
+    const hasGateway = Boolean(state.smsConfig.enabled && state.smsConfig.hasApiKey);
+    gwBtn.style.display = hasGateway ? "inline-flex" : "none";
+
+    updatePhoneSmsHref();
+    document.getElementById("smsNotifyModal").classList.add("open");
+  }
+
+  function openPriceAdjustModal(booking) {
+    if (!booking) return;
+    state.activePriceRef = booking.refCode;
+    document.getElementById("priceAdjustMeta").textContent = `${booking.refCode} • ${booking.customerName} — ${booking.vehicleSizeLabel}`;
+    document.getElementById("priceAdjustInput").value = Number(booking.estimatedTotal || 0);
+    document.getElementById("priceAdjustNote").value = booking.notes || "";
+    document.getElementById("priceAdjustModal").classList.add("open");
+  }
+
+  // =========================================================================
+  // Export Bookings to CSV
+  // =========================================================================
+  function exportBookingsCsv() {
+    const rows = getFilteredBookings();
+    if (!rows.length) {
+      showToast("No bookings to export.");
+      return;
+    }
+    const headers = ["Ref Code", "Date", "Time Slot", "Customer Name", "Phone", "Vehicle Size", "Model/Plate", "Services", "Estimated Total (PHP)", "Status", "Notes"];
+    const escapeCsv = (val) => `"${String(val ?? "").replace(/"/g, '""')}"`;
+    const csvLines = [
+      headers.map(escapeCsv).join(","),
+      ...rows.map((b) =>
+        [
+          b.refCode,
+          b.date,
+          b.timeSlot,
+          b.customerName,
+          b.customerPhone,
+          b.vehicleSizeLabel,
+          b.vehicleModel,
+          (b.services || []).map((s) => s.name).join("; "),
+          b.estimatedTotal,
+          b.status,
+          b.notes
+        ]
+          .map(escapeCsv)
+          .join(",")
+      )
+    ];
+
+    const blob = new Blob([csvLines.join("\n")], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `bicutan-auto-exchange-bookings-${todayIsoDate()}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast("Bookings CSV exported!");
+  }
+
+  // =========================================================================
+  // Event Binding
+  // =========================================================================
+  function bindEvents() {
+    // Login Role Switch
+    document.getElementById("roleToggle").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-role]");
+      if (!btn) return;
+      state.selectedLoginRole = btn.dataset.role;
+      document.querySelectorAll("#roleToggle .role-btn").forEach((b) => {
+        b.classList.toggle("active", b.dataset.role === state.selectedLoginRole);
+      });
+      document.getElementById("pinLabel").textContent =
+        state.selectedLoginRole === "owner" ? "Owner / Admin PIN" : "Staff / Cashier PIN";
+      document.getElementById("loginError").textContent = "";
+    });
+
+    // Login Submit
+    document.getElementById("loginForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const pin = document.getElementById("portalPinInput").value.trim();
+      const ownerPin = CONFIG.ownerPin || "1234";
+      const staffPin = CONFIG.staffPin || "0000";
+      const err = document.getElementById("loginError");
+
+      if (state.selectedLoginRole === "owner" && pin === ownerPin) {
+        enterDashboard("owner");
+      } else if (state.selectedLoginRole === "staff" && (pin === staffPin || pin === ownerPin)) {
+        enterDashboard("staff");
+      } else {
+        err.textContent = "Invalid PIN for the selected role. Please try again.";
+      }
+    });
+
+    // Sidebar Navigation
+    document.getElementById("sidebarNav").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-view]");
+      if (!btn) return;
+      switchView(btn.dataset.view);
+    });
+
+    document.querySelectorAll("[data-jump-view]").forEach((btn) => {
+      btn.addEventListener("click", () => switchView(btn.dataset.jumpView));
+    });
+
+    document.getElementById("openSidebarBtn").addEventListener("click", openMobileSidebar);
+    document.getElementById("sidebarBackdrop").addEventListener("click", closeMobileSidebar);
+    document.getElementById("logoutBtn").addEventListener("click", logout);
+    document.getElementById("refreshBtn").addEventListener("click", async () => {
+      await refreshAllData();
+      showToast("Dashboard refreshed");
+    });
+
+    // Walk-in Form
+    const toggleWalkin = () => {
+      const f = document.getElementById("walkinForm");
+      f.style.display = f.style.display === "none" ? "block" : "none";
+      if (f.style.display === "block") document.getElementById("walkinName").focus();
+    };
+    document.getElementById("quickWalkinTopBtn").addEventListener("click", toggleWalkin);
+    document.getElementById("walkinBookingsBtn").addEventListener("click", toggleWalkin);
+    document.getElementById("closeWalkinBtn").addEventListener("click", () => {
+      document.getElementById("walkinForm").style.display = "none";
+    });
+
+    document.getElementById("walkinForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const name = document.getElementById("walkinName").value.trim();
+      const phone = document.getElementById("walkinPhone").value.trim() || "Walk-In";
+      const vehicle = document.getElementById("walkinVehicle").value.trim();
+      const service = document.getElementById("walkinService").value.trim();
+      const total = Number(document.getElementById("walkinTotal").value || 0);
+
+      await createWalkinBooking({
+        refCode: generateRefCode(),
+        customerName: name,
+        customerPhone: phone,
+        vehicleSizeId: "walkin",
+        vehicleSizeLabel: vehicle,
+        vehicleModel: "",
+        date: todayIsoDate(),
+        timeSlot: "Walk-In Now",
+        visitType: "Walk-In",
+        notes: `Logged by ${isOwner() ? "Owner" : "Staff"}`,
+        services: [{ name: service, category: "Walk-In", detail: vehicle, price: total }],
+        estimatedTotal: total,
+        status: "In Bay"
+      });
+
+      e.target.reset();
+      e.target.style.display = "none";
+      showToast("Walk-in customer added to active bay queue!");
+      refreshAllData();
+    });
+
+    // Booking Filters & CSV
+    document.getElementById("bookingSearch").addEventListener("input", renderBookingsTable);
+    document.getElementById("bookingDateFilter").addEventListener("change", renderBookingsTable);
+    document.getElementById("bookingStatusFilter").addEventListener("change", renderBookingsTable);
+    document.getElementById("clearBookingFiltersBtn").addEventListener("click", () => {
+      document.getElementById("bookingSearch").value = "";
+      document.getElementById("bookingDateFilter").value = "";
+      document.getElementById("bookingStatusFilter").value = "all";
+      renderBookingsTable();
+    });
+    document.getElementById("exportCsvBtn").addEventListener("click", exportBookingsCsv);
+
+    // Status Changes (works in both Overview & Bookings tables)
+    document.addEventListener("change", async (e) => {
+      const sel = e.target.closest("[data-status-ref]");
+      if (!sel) return;
+      const ref = sel.dataset.statusRef;
+      const nextStatus = sel.value;
+      const result = await patchBookingRecord(ref, { status: nextStatus });
+      const item = state.bookings.find((b) => b.refCode === ref);
+      if (item) {
+        item.status = nextStatus;
+        if (result && result.booking && result.booking.smsNotified) {
+          item.smsNotified = true;
+        }
+      }
+      renderOverview();
+      renderBookingsTable();
+
+      if (nextStatus === "Ready" && item) {
+        if (result && result.smsResult && result.smsResult.sent) {
+          showToast(`${ref} is Ready — Pickup SMS sent automatically!`);
+        } else {
+          showToast(`${ref} marked Ready for Pickup — ping client via SMS!`);
+          openSmsModal(item);
+        }
+      } else {
+        showToast(`${ref} updated to ${nextStatus}`);
+      }
+    });
+
+    // Global click handlers for SMS Ping & Adjust Price buttons (Overview + Bookings)
+    document.addEventListener("click", (e) => {
+      const smsBtn = e.target.closest("[data-sms-ping]");
+      if (smsBtn) {
+        const b = state.bookings.find((x) => x.refCode === smsBtn.dataset.smsPing);
+        openSmsModal(b);
+        return;
+      }
+      const adjBtn = e.target.closest("[data-adjust-price]");
+      if (adjBtn) {
+        const b = state.bookings.find((x) => x.refCode === adjBtn.dataset.adjustPrice);
+        openPriceAdjustModal(b);
+        return;
+      }
+      const closeBtn = e.target.closest("[data-close-admin-modal]");
+      if (closeBtn) {
+        const modal = document.getElementById(closeBtn.dataset.closeAdminModal);
+        if (modal) modal.classList.remove("open");
+      }
+    });
+
+    // Price Adjust Modal Submit
+    document.getElementById("priceAdjustForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const ref = state.activePriceRef;
+      if (!ref) return;
+      const nextTotal = Math.round(Number(document.getElementById("priceAdjustInput").value || 0));
+      const nextNote = document.getElementById("priceAdjustNote").value.trim();
+      await patchBookingRecord(ref, { estimatedTotal: nextTotal, notes: nextNote });
+      const item = state.bookings.find((b) => b.refCode === ref);
+      if (item) {
+        item.estimatedTotal = nextTotal;
+        item.notes = nextNote;
+        item.priceAdjusted = true;
+      }
+      document.getElementById("priceAdjustModal").classList.remove("open");
+      renderOverview();
+      renderBookingsTable();
+      showToast(`${ref} final price adjusted to ${formatPeso(nextTotal)}`);
+    });
+
+    // SMS Modal Controls
+    document.getElementById("smsModalPhone").addEventListener("input", updatePhoneSmsHref);
+    document.getElementById("smsModalMessage").addEventListener("input", updatePhoneSmsHref);
+
+    document.getElementById("smsCopyTextBtn").addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(document.getElementById("smsModalMessage").value);
+        showToast("SMS pickup message copied!");
+      } catch {
+        showToast("Copy failed—select and copy the text manually.");
+      }
+    });
+
+    document.getElementById("smsMarkSentBtn").addEventListener("click", async () => {
+      const ref = state.activeSmsRef;
+      if (!ref) return;
+      await patchBookingRecord(ref, { smsNotified: true });
+      const item = state.bookings.find((b) => b.refCode === ref);
+      if (item) item.smsNotified = true;
+      document.getElementById("smsNotifyModal").classList.remove("open");
+      renderOverview();
+      renderBookingsTable();
+      showToast(`${ref} marked as SMS Notified ✓`);
+    });
+
+    document.getElementById("smsSendGatewayBtn").addEventListener("click", async () => {
+      const ref = state.activeSmsRef;
+      if (!ref) return;
+      const btn = document.getElementById("smsSendGatewayBtn");
+      btn.disabled = true;
+      btn.textContent = "Sending...";
+      try {
+        const res = await fetch("/api/sms/send", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            refCode: ref,
+            phone: document.getElementById("smsModalPhone").value.trim(),
+            message: document.getElementById("smsModalMessage").value.trim()
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "SMS gateway error");
+        const item = state.bookings.find((b) => b.refCode === ref);
+        if (item) item.smsNotified = true;
+        document.getElementById("smsNotifyModal").classList.remove("open");
+        renderOverview();
+        renderBookingsTable();
+        showToast("SMS pickup alert sent via Semaphore gateway!");
+      } catch (err) {
+        showToast(err.message || "Could not send via gateway — use Phone SMS App instead.");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Send via SMS Gateway";
+      }
+    });
+
+    // Gallery Upload Previews, Submit & Delete (Owner)
+    const bindFilePreview = (inputId, imgId) => {
+      const inp = document.getElementById(inputId);
+      const img = document.getElementById(imgId);
+      if (!inp || !img) return;
+      inp.addEventListener("change", () => {
+        const f = inp.files && inp.files[0];
+        if (!f) {
+          img.style.display = "none";
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => {
+          img.src = reader.result;
+          img.style.display = "block";
+        };
+        reader.readAsDataURL(f);
+      });
+    };
+    bindFilePreview("baBeforeFile", "baBeforePreview");
+    bindFilePreview("baAfterFile", "baAfterPreview");
+    bindFilePreview("scPhotoFile", "scPhotoPreview");
+
+    document.getElementById("uploadBaForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!isOwner()) return;
+      if (!state.apiAvailable) {
+        showToast("Please run via node server.js to upload photos.");
+        return;
+      }
+      const beforeFile = document.getElementById("baBeforeFile").files[0];
+      const afterFile = document.getElementById("baAfterFile").files[0];
+      if (!beforeFile || !afterFile) {
+        showToast("Please choose both Before and After photos.");
+        return;
+      }
+      const btn = document.getElementById("publishBaBtn");
+      btn.disabled = true;
+      btn.textContent = "Uploading...";
+      try {
+        const [beforeImageData, afterImageData] = await Promise.all([
+          compressImageFileToDataUrl(beforeFile),
+          compressImageFileToDataUrl(afterFile)
+        ]);
+        const res = await fetch("/api/gallery/before-after", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            title: document.getElementById("baTitleInput").value.trim(),
+            category: document.getElementById("baCategoryInput").value,
+            badge: document.getElementById("baBadgeInput").value.trim() || "Result",
+            description: document.getElementById("baDescInput").value.trim(),
+            beforeImageData,
+            afterImageData
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Upload failed");
+        state.gallery = data.gallery;
+        e.target.reset();
+        document.getElementById("baBeforePreview").style.display = "none";
+        document.getElementById("baAfterPreview").style.display = "none";
+        renderGalleryManagerView();
+        showToast("Before & After published to customer website!");
+      } catch (err) {
+        showToast(err.message || "Could not upload Before & After.");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Publish Before & After";
+      }
+    });
+
+    document.getElementById("uploadShowcaseForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!isOwner()) return;
+      if (!state.apiAvailable) {
+        showToast("Please run via node server.js to upload photos.");
+        return;
+      }
+      const photoFile = document.getElementById("scPhotoFile").files[0];
+      if (!photoFile) {
+        showToast("Please choose a result photo.");
+        return;
+      }
+      const btn = document.getElementById("publishScBtn");
+      btn.disabled = true;
+      btn.textContent = "Uploading...";
+      try {
+        const imageData = await compressImageFileToDataUrl(photoFile);
+        const res = await fetch("/api/gallery/showcase", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            title: document.getElementById("scTitleInput").value.trim(),
+            tag: document.getElementById("scTagInput").value.trim() || "SM City Bicutan Bay",
+            imageData
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Upload failed");
+        state.gallery = data.gallery;
+        e.target.reset();
+        document.getElementById("scPhotoPreview").style.display = "none";
+        renderGalleryManagerView();
+        showToast("Result photo published to Fresh Out of Our Bays!");
+      } catch (err) {
+        showToast(err.message || "Could not upload result photo.");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Publish Result Photo";
+      }
+    });
+
+    document.getElementById("view-gallery").addEventListener("click", async (e) => {
+      const btn = e.target.closest("[data-del-gallery-id]");
+      if (!btn || !isOwner()) return;
+      const type = btn.dataset.delGalleryType;
+      const id = btn.dataset.delGalleryId;
+      if (!window.confirm("Remove this photo from the customer website gallery?")) return;
+      try {
+        const res = await fetch(`/api/gallery/${encodeURIComponent(type)}/${encodeURIComponent(id)}`, {
+          method: "DELETE"
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Could not delete item.");
+        state.gallery = data.gallery;
+        renderGalleryManagerView();
+        showToast("Photo removed from gallery.");
+      } catch (err) {
+        showToast(err.message || "Delete failed.");
+      }
+    });
+
+    // SMS Settings Form (Owner)
+    document.getElementById("smsTemplateInput").addEventListener("input", updateSmsPreviewBubble);
+    document.getElementById("smsSettingsForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!isOwner()) return;
+      try {
+        await saveSmsConfig({
+          enabled: document.getElementById("smsEnabledToggle").checked,
+          autoSendOnReady: document.getElementById("smsAutoReadyToggle").checked,
+          apiKey: document.getElementById("smsApiKeyInput").value.trim(),
+          senderName: document.getElementById("smsSenderInput").value.trim(),
+          messageTemplate: document.getElementById("smsTemplateInput").value.trim()
+        });
+        renderSmsSettingsView();
+        showToast("SMS settings saved!");
+      } catch (err) {
+        showToast(err.message || "Failed to save SMS settings.");
+      }
+    });
+
+    document.getElementById("clearSmsKeyBtn").addEventListener("click", async () => {
+      if (!isOwner()) return;
+      await saveSmsConfig({ clearApiKey: true, enabled: false });
+      renderSmsSettingsView();
+      showToast("SMS API key cleared. Switched to Phone SMS Mode.");
+    });
+
+    // Delete Booking (Owner only)
+    document.getElementById("bookingsTableBody").addEventListener("click", async (e) => {
+      const btn = e.target.closest("[data-delete-booking]");
+      if (!btn || !isOwner()) return;
+      const ref = btn.dataset.deleteBooking;
+      await deleteBooking(ref);
+      state.bookings = state.bookings.filter((b) => b.refCode !== ref);
+      renderOverview();
+      renderBookingsTable();
+      showToast(`Deleted booking ${ref}`);
+    });
+
+    // Feedback Filter & Delete (Owner only)
+    document.getElementById("feedbackStarFilter").addEventListener("change", renderFeedbacksView);
+    document.getElementById("feedbacksTableBody").addEventListener("click", async (e) => {
+      const btn = e.target.closest("[data-delete-fb]");
+      if (!btn || !isOwner()) return;
+      const id = btn.dataset.deleteFb;
+      await deleteFeedback(id);
+      state.feedbacks = state.feedbacks.filter((f) => f.id !== id);
+      renderOverview();
+      renderFeedbacksView();
+      showToast("Feedback removed");
+    });
+
+    // QR Code Presenter Controls
+    document.getElementById("updateQrBtn").addEventListener("click", () => {
+      const val = document.getElementById("qrTargetUrlInput").value.trim();
+      if (!val) {
+        showToast("Please enter a valid URL for the QR code.");
+        return;
+      }
+      renderQrCodes(val);
+      showToast("QR code updated!");
+    });
+
+    document.getElementById("presentQrFullscreenBtn").addEventListener("click", () => {
+      renderQrCodes();
+      document.getElementById("qrFullscreenOverlay").classList.add("open");
+    });
+
+    document.getElementById("closeQrFullscreenBtn").addEventListener("click", () => {
+      document.getElementById("qrFullscreenOverlay").classList.remove("open");
+    });
+
+    document.getElementById("printQrStandeeBtn").addEventListener("click", () => {
+      renderQrCodes();
+      document.body.classList.add("printing-qr");
+      window.print();
+      setTimeout(() => document.body.classList.remove("printing-qr"), 600);
+    });
+
+    document.getElementById("downloadQrPngBtn").addEventListener("click", () => {
+      renderQrCodes();
+      const canvas = document.getElementById("ownerQrCanvas");
+      if (!canvas) return;
+      const link = document.createElement("a");
+      link.download = "bicutan-auto-exchange-feedback-qr.png";
+      link.href = canvas.toDataURL("image/png");
+      link.click();
+      showToast("QR Code PNG downloaded!");
+    });
+
+    // Owner Price Editor Save & Reset
+    document.getElementById("saveAllPricesBtn").addEventListener("click", async () => {
+      if (!isOwner()) return;
+      try {
+        const updated = collectEditedPricing();
+        const btn = document.getElementById("saveAllPricesBtn");
+        btn.disabled = true;
+        btn.textContent = "Saving...";
+        await persistLivePricing(updated);
+        btn.disabled = false;
+        btn.textContent = "Save All Price Changes";
+        renderPriceReference();
+        showToast("All prices saved! Customer website is now updated.");
+      } catch (err) {
+        showToast(err.message || "Could not save price changes.");
+      }
+    });
+
+    document.getElementById("resetDefaultPricesBtn").addEventListener("click", async () => {
+      if (!isOwner()) return;
+      if (!window.confirm("Reset all service prices back to the original official poster rates?")) return;
+      await resetLivePricingToDefault();
+      renderPriceReference();
+      showToast("All prices restored to original default rates.");
+    });
+
+    document.querySelectorAll(".modal-backdrop").forEach((backdrop) => {
+      backdrop.addEventListener("click", (e) => {
+        if (e.target === backdrop) backdrop.classList.remove("open");
+      });
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        document.getElementById("qrFullscreenOverlay").classList.remove("open");
+        document.querySelectorAll(".modal-backdrop.open").forEach((m) => m.classList.remove("open"));
+      }
+    });
+  }
+
+  // =========================================================================
+  // Initialization
+  // =========================================================================
+  function init() {
+    bindEvents();
+    const savedRole = sessionStorage.getItem(SESSION_ROLE_KEY);
+    if (savedRole === "owner" || savedRole === "staff") {
+      enterDashboard(savedRole);
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", init);
+})();

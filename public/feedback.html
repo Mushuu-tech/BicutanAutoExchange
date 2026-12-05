@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rate Your Visit — Bicutan Auto Exchange Carwash &amp; Detailing</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;0,800;1,700;1,800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css" />
+  <script src="js/theme.js"></script>
+  <style>
+    .feedback-page {
+      min-height: 100vh;
+      padding: 36px 16px 60px;
+      background:
+        radial-gradient(circle at top center, rgba(200, 16, 46, 0.24) 0%, transparent 45%),
+        var(--bg-primary);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .feedback-shell {
+      width: 100%;
+      max-width: 640px;
+    }
+
+    .feedback-header {
+      text-align: center;
+      margin-bottom: 24px;
+    }
+
+    .feedback-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .feedback-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-xl);
+      padding: 28px 24px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    }
+
+    .star-picker-wrap {
+      text-align: center;
+      padding: 18px 12px 22px;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      margin-bottom: 24px;
+    }
+
+    .star-buttons {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      margin: 12px 0 8px;
+    }
+
+    .star-btn {
+      width: 52px;
+      height: 52px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border-subtle);
+      font-size: 2rem;
+      line-height: 1;
+      color: #475569;
+      display: grid;
+      place-items: center;
+      transition: transform 0.16s ease, color 0.16s ease, background 0.16s ease, border-color 0.16s ease;
+    }
+
+    .star-btn:hover,
+    .star-btn.active {
+      color: #fbbf24;
+      background: rgba(251, 191, 36, 0.14);
+      border-color: rgba(251, 191, 36, 0.5);
+      transform: scale(1.08);
+    }
+
+    .star-label {
+      font-weight: 700;
+      font-size: 0.95rem;
+      color: #fde68a;
+      min-height: 22px;
+    }
+
+    .service-group-title {
+      font-size: 0.74rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--text-muted);
+      margin: 14px 0 8px;
+    }
+
+    .service-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .service-chip {
+      padding: 8px 13px;
+      border-radius: 999px;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-strong);
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      transition: all var(--transition);
+    }
+
+    .service-chip:hover {
+      border-color: rgba(255, 255, 255, 0.35);
+      color: #fff;
+    }
+
+    .service-chip.selected {
+      background: linear-gradient(135deg, var(--crimson-bright), var(--crimson-dark));
+      border-color: var(--crimson-bright);
+      color: #fff;
+      box-shadow: 0 6px 16px rgba(200, 16, 46, 0.32);
+    }
+
+    .vehicle-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 6px;
+    }
+
+    .thankyou-state {
+      text-align: center;
+      padding: 20px 8px;
+    }
+
+    .thankyou-check {
+      width: 68px;
+      height: 68px;
+      border-radius: 50%;
+      background: rgba(34, 197, 94, 0.16);
+      border: 2px solid var(--green);
+      color: #86efac;
+      font-size: 2rem;
+      display: grid;
+      place-items: center;
+      margin: 0 auto 16px;
+    }
+
+    @media (max-width: 480px) {
+      .star-btn {
+        width: 46px;
+        height: 46px;
+        font-size: 1.75rem;
+      }
+      .feedback-card {
+        padding: 22px 16px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="feedback-page">
+    <div style="position: fixed; top: 18px; right: 18px; z-index: 50;">
+      <button type="button" class="theme-toggle-btn" data-theme-toggle aria-label="Switch Theme"></button>
+    </div>
+    <div class="feedback-shell">
+      <div class="feedback-header">
+        <a href="index.html" class="feedback-brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+              <path d="M3 14.5L6.2 8.8C6.7 7.9 7.6 7.3 8.6 7.3H15.4C16.4 7.3 17.3 7.9 17.8 8.8L21 14.5" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
+              <path d="M2.5 14.5H21.5V17.5C21.5 18.1 21 18.5 20.5 18.5H19V17.5H5V18.5H3.5C3 18.5 2.5 18.1 2.5 17.5V14.5Z" fill="#fff"/>
+            </svg>
+          </div>
+          <div class="brand-text" style="text-align: left;">
+            <span class="brand-name">Bicutan Auto Exchange</span>
+            <span class="brand-sub">Carwash &amp; Detailing</span>
+          </div>
+        </a>
+        <h1 class="section-title" style="font-size: clamp(2rem, 6vw, 2.8rem); margin-bottom: 6px;">
+          How Was Your <span class="text-crimson">Visit Today?</span>
+        </h1>
+        <p style="color: var(--text-muted); font-size: 0.92rem;">
+          Takes 20 seconds — rate your wash/detailing experience and tell us which services you availed.
+        </p>
+      </div>
+
+      <div class="feedback-card">
+        <form id="feedbackForm" novalidate>
+          <!-- Step 1: 1-5 Star Rating -->
+          <div class="star-picker-wrap">
+            <div style="font-weight: 700; font-size: 0.92rem;">1. Rate Your Overall Experience *</div>
+            <div class="star-buttons" id="starButtons" role="radiogroup" aria-label="1 to 5 star rating">
+              <button type="button" class="star-btn" data-star="1" aria-label="1 Star">★</button>
+              <button type="button" class="star-btn" data-star="2" aria-label="2 Stars">★</button>
+              <button type="button" class="star-btn" data-star="3" aria-label="3 Stars">★</button>
+              <button type="button" class="star-btn" data-star="4" aria-label="4 Stars">★</button>
+              <button type="button" class="star-btn" data-star="5" aria-label="5 Stars">★</button>
+            </div>
+            <div class="star-label" id="starLabel">Tap a star from 1 to 5</div>
+          </div>
+
+          <!-- Step 2: Services Availed -->
+          <div style="margin-bottom: 22px;">
+            <label class="form-label" style="display: block; font-size: 0.92rem; color: #fff;">
+              2. Which services did you avail? (Select all that apply) *
+            </label>
+            <div id="serviceChipsContainer"></div>
+          </div>
+
+          <!-- Step 3: Vehicle Type (Optional) -->
+          <div style="margin-bottom: 18px;">
+            <label class="form-label" style="display: block;">3. Vehicle Type (Optional)</label>
+            <div class="vehicle-chips" id="vehicleChips">
+              <button type="button" class="service-chip" data-vtype="Hatchback">Hatchback</button>
+              <button type="button" class="service-chip" data-vtype="Sedan">Sedan</button>
+              <button type="button" class="service-chip" data-vtype="SUV">SUV</button>
+              <button type="button" class="service-chip" data-vtype="Pickup">Pickup</button>
+              <button type="button" class="service-chip" data-vtype="Van">Van</button>
+              <button type="button" class="service-chip" data-vtype="Motorcycle">Motorcycle</button>
+            </div>
+          </div>
+
+          <!-- Step 4: Name & Comment -->
+          <div class="form-grid" style="margin-bottom: 20px;">
+            <div class="form-group full">
+              <label class="form-label" for="fbName">Your Name (Optional — leave blank for Verified Customer)</label>
+              <input type="text" class="form-input" id="fbName" placeholder="e.g. Marco D." />
+            </div>
+            <div class="form-group full">
+              <label class="form-label" for="fbComment">Comments / Suggestions (Optional)</label>
+              <textarea class="form-textarea" id="fbComment" rows="3" placeholder="How was the cleanliness, shine, and service from our team?"></textarea>
+            </div>
+          </div>
+
+          <p id="fbError" style="color: #fb7185; font-size: 0.86rem; font-weight: 600; margin-bottom: 12px; min-height: 20px;"></p>
+
+          <button type="submit" class="btn btn-primary btn-lg" id="submitFeedbackBtn" style="width: 100%;">
+            Submit Feedback
+          </button>
+        </form>
+
+        <!-- Thank You State -->
+        <div id="thankYouView" class="thankyou-state" style="display: none;">
+          <div class="thankyou-check">✓</div>
+          <h2 style="font-family: var(--font-display); font-size: 2.2rem; font-style: italic; text-transform: uppercase;">
+            Thank You Very Much!
+          </h2>
+          <p style="color: var(--text-secondary); margin: 8px 0 18px; font-size: 0.94rem;">
+            Your <strong id="tyStars">5-star</strong> feedback for <strong id="tyServices"></strong> has been recorded. We appreciate your trust in <strong>Bicutan Auto Exchange</strong>!
+          </p>
+          <div style="display: flex; flex-wrap: wrap; justify-content: center; gap: 10px;">
+            <a href="index.html#reviews" class="btn btn-primary">View Customer Reviews</a>
+            <a href="index.html#booking" class="btn btn-outline">Book Next Visit</a>
+          </div>
+        </div>
+      </div>
+
+      <div style="text-align: center; margin-top: 20px;">
+        <a href="index.html" style="font-size: 0.85rem; color: var(--text-muted);">← Back to Bicutan Auto Exchange Website</a>
+      </div>
+    </div>
+  </main>
+
+  <script src="js/config.js"></script>
+  <script src="js/pricing-data.js"></script>
+  <script>
+    (function () {
+      "use strict";
+      const LOCAL_FB_KEY = "bae_feedbacks_v1";
+      const STAR_LABELS = {
+        1: "1 / 5 — Needs Improvement",
+        2: "2 / 5 — Fair",
+        3: "3 / 5 — Good Service",
+        4: "4 / 5 — Great Job!",
+        5: "5 / 5 — Showroom Perfect! ★"
+      };
+
+      const SERVICE_GROUPS = [
+        {
+          title: "Carwash & Express Care",
+          items: [
+            "Car Wash",
+            "Hand Wax (Free Wash)",
+            "Headlight Restoration",
+            "Asphalt Removal",
+            "Armor All Treatment",
+            "Glass Acid Rain Removal",
+            "Engine Wash w/ Degreaser",
+            "Wax Dual Action Polisher"
+          ]
+        },
+        {
+          title: "Detailing & Sanitation",
+          items: [
+            "Full Detailing Package",
+            "Exterior Detailing",
+            "Interior Detailing",
+            "Carpet Pull-Down",
+            "Paint Correction",
+            "Panel Buffing",
+            "Back to Zero"
+          ]
+        },
+        {
+          title: "Motorcycle & Labor",
+          items: [
+            "Motorcycle Wash (350cc Below)",
+            "Motorcycle Wash (350cc Below) + Wax",
+            "Big Bike Wash (400cc Above)",
+            "Big Bike Wash (400cc Above) + Wax",
+            "Seat Cover Removal / Install",
+            "Handwax / Armor All Labor"
+          ]
+        }
+      ];
+
+      let selectedRating = 0;
+      const selectedServices = new Set();
+      let selectedVehicle = "";
+
+      // Render service chips
+      const chipsWrap = document.getElementById("serviceChipsContainer");
+      chipsWrap.innerHTML = SERVICE_GROUPS.map(
+        (g) => `
+          <div class="service-group-title">${g.title}</div>
+          <div class="service-chips">
+            ${g.items
+              .map(
+                (item) =>
+                  `<button type="button" class="service-chip" data-service="${item.replace(/"/g, "&quot;")}">${item}</button>`
+              )
+              .join("")}
+          </div>`
+      ).join("");
+
+      // Star interaction
+      const starBtns = Array.from(document.querySelectorAll("#starButtons .star-btn"));
+      const starLabel = document.getElementById("starLabel");
+
+      function paintStars(val) {
+        starBtns.forEach((btn) => {
+          btn.classList.toggle("active", Number(btn.dataset.star) <= val);
+        });
+        starLabel.textContent = val ? STAR_LABELS[val] : "Tap a star from 1 to 5";
+      }
+
+      starBtns.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          selectedRating = Number(btn.dataset.star);
+          paintStars(selectedRating);
+        });
+        btn.addEventListener("mouseenter", () => paintStars(Number(btn.dataset.star)));
+      });
+      document.getElementById("starButtons").addEventListener("mouseleave", () => paintStars(selectedRating));
+
+      // Service chips toggle
+      chipsWrap.addEventListener("click", (e) => {
+        const chip = e.target.closest("[data-service]");
+        if (!chip) return;
+        const name = chip.dataset.service;
+        if (selectedServices.has(name)) {
+          selectedServices.delete(name);
+          chip.classList.remove("selected");
+        } else {
+          selectedServices.add(name);
+          chip.classList.add("selected");
+        }
+      });
+
+      // Vehicle type chips (single select)
+      document.getElementById("vehicleChips").addEventListener("click", (e) => {
+        const chip = e.target.closest("[data-vtype]");
+        if (!chip) return;
+        const v = chip.dataset.vtype;
+        if (selectedVehicle === v) {
+          selectedVehicle = "";
+          chip.classList.remove("selected");
+        } else {
+          selectedVehicle = v;
+          document.querySelectorAll("#vehicleChips .service-chip").forEach((c) => {
+            c.classList.toggle("selected", c.dataset.vtype === v);
+          });
+        }
+      });
+
+      // Submit handler (API + localStorage fallback)
+      document.getElementById("feedbackForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const err = document.getElementById("fbError");
+        err.textContent = "";
+
+        if (!selectedRating) {
+          err.textContent = "Please select a 1 to 5 star rating.";
+          return;
+        }
+        if (selectedServices.size === 0) {
+          err.textContent = "Please select at least one service you availed.";
+          return;
+        }
+
+        const btn = document.getElementById("submitFeedbackBtn");
+        btn.disabled = true;
+        btn.textContent = "Submitting...";
+
+        const payload = {
+          rating: selectedRating,
+          services: Array.from(selectedServices),
+          vehicleType: selectedVehicle,
+          customerName: document.getElementById("fbName").value.trim() || "Verified Customer",
+          comment: document.getElementById("fbComment").value.trim()
+        };
+
+        let savedViaApi = false;
+        if (window.location.protocol !== "file:") {
+          try {
+            const res = await fetch("/api/feedbacks", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(payload)
+            });
+            if (res.ok) savedViaApi = true;
+          } catch {
+            // Fallback below
+          }
+        }
+
+        if (!savedViaApi) {
+          try {
+            const existing = JSON.parse(localStorage.getItem(LOCAL_FB_KEY) || "[]");
+            existing.unshift({
+              id: "FB-" + Date.now(),
+              ...payload,
+              createdAt: new Date().toISOString()
+            });
+            localStorage.setItem(LOCAL_FB_KEY, JSON.stringify(existing));
+          } catch {
+            // Ignore storage errors
+          }
+        }
+
+        document.getElementById("feedbackForm").style.display = "none";
+        document.getElementById("tyStars").textContent = `${selectedRating}-star`;
+        document.getElementById("tyServices").textContent = payload.services.join(", ");
+        document.getElementById("thankYouView").style.display = "block";
+      });
+    })();
+  </script>
+</body>
+</html>
