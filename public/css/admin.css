@@ -840,3 +840,29 @@
     font-size: 0.94rem;
   }
 }
+
+
+/* Light Mode Contrast Fixes (Admin) */
+[data-theme="light"] .sidebar-close-btn {
+  background: rgba(15, 23, 42, 0.06);
+}
+
+[data-theme="light"] .admin-gallery-meta {
+  background: var(--bg-secondary);
+}
+
+[data-theme="light"] .walkin-panel,
+[data-theme="light"] .walkin-summary-box,
+[data-theme="light"] .service-breakdown-item,
+[data-theme="light"] .btz-edit-card {
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+}
+
+[data-theme="light"] .admin-table td {
+  color: var(--text-primary);
+}
+
+[data-theme="light"] .sidebar-backdrop {
+  background: rgba(15, 23, 42, 0.45);
+}

@@ -3513,3 +3513,120 @@ button {
     display: none !important;
   }
 }
+
+
+/* ==========================================================================
+   Light Mode Contrast Fixes (theme-aware tones + dark-only hardcoded colors)
+   ========================================================================== */
+:root {
+  --tone-green: #86efac;
+  --tone-rose: #fda4af;
+}
+
+[data-theme="light"] {
+  --tone-green: #15803d;
+  --tone-rose: #be123c;
+}
+
+[data-theme="light"] .btn-ghost:hover,
+[data-theme="light"] .mobile-toggle,
+[data-theme="light"] .hero-stat-val,
+[data-theme="light"] .price-tag,
+[data-theme="light"] .price-cell,
+[data-theme="light"] .package-price,
+[data-theme="light"] .btz-chip strong,
+[data-theme="light"] .tier-btn:hover,
+[data-theme="light"] .slot-btn:hover,
+[data-theme="light"] .admin-tab-btn:hover,
+[data-theme="light"] .modal-close,
+[data-theme="light"] .form-textarea,
+[data-theme="light"] .form-input,
+[data-theme="light"] .form-select,
+[data-theme="light"] .stepper button,
+[data-theme="light"] .pillar-card h4,
+[data-theme="light"] .faq-question,
+[data-theme="light"] .choose-services-heading,
+[data-theme="light"] .rating-big-score {
+  color: var(--text-primary);
+}
+
+[data-theme="light"] .stepper button:hover {
+  color: #ffffff;
+}
+
+[data-theme="light"] .tier-btn:hover,
+[data-theme="light"] .stepper button {
+  background: rgba(15, 23, 42, 0.06);
+}
+
+[data-theme="light"] .slot-btn:hover {
+  border-color: var(--crimson-bright);
+}
+
+[data-theme="light"] .btn-added,
+[data-theme="light"] .status-completed {
+  color: #15803d;
+}
+
+[data-theme="light"] .service-badge,
+[data-theme="light"] .review-tag,
+[data-theme="light"] .status-in-bay,
+[data-theme="light"] .remove-item-btn:hover {
+  color: #be123c;
+}
+
+[data-theme="light"] .status-cancelled {
+  color: #475569;
+}
+
+[data-theme="light"] .vehicle-tab.active .vehicle-tab-price {
+  color: #ffe4e6;
+}
+
+[data-theme="light"] .section-alt {
+  background: linear-gradient(180deg, #eef0f6 0%, #f6f7fb 50%, #eef0f6 100%);
+}
+
+[data-theme="light"] .package-card.featured {
+  background: linear-gradient(180deg, rgba(200, 16, 46, 0.1) 0%, #ffffff 45%);
+}
+
+[data-theme="light"] .price-table td,
+[data-theme="light"] .price-table td:first-child {
+  background: #ffffff;
+  color: var(--text-primary);
+}
+
+[data-theme="light"] .price-table tbody tr:hover td,
+[data-theme="light"] .price-table tbody tr:hover td:first-child {
+  background: #fdf2f4;
+}
+
+[data-theme="light"] .footer {
+  background: #ffffff;
+  border-top: 1px solid var(--border-strong);
+}
+
+[data-theme="light"] .modal-backdrop {
+  background: rgba(15, 23, 42, 0.55);
+}
+
+[data-theme="light"] .modal-dialog,
+[data-theme="light"] .qr-fullscreen-card {
+  background: #ffffff;
+  color: var(--text-primary);
+}
+
+[data-theme="light"] .qr-fullscreen-overlay {
+  background: radial-gradient(circle at top, #fde2e7 0%, #f6f7fb 68%);
+}
+
+[data-theme="light"] .toast {
+  background: #0f172a;
+  color: #ffffff;
+}
+
+[data-theme="light"] .feedback-card,
+[data-theme="light"] .admin-login-card {
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.12);
+}

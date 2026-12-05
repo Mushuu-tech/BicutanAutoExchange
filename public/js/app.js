@@ -678,7 +678,7 @@
             </div>
             <div class="service-footer">
               <div class="price-tag">
-                ${includedReason ? `<span style="color:#86efac; font-size:1.35rem;">FREE / INCLUDED</span>` : formatPeso(price)}
+                ${includedReason ? `<span style="color: var(--tone-green); font-size:1.35rem;">FREE / INCLUDED</span>` : formatPeso(price)}
                 <span class="price-unit">${includedReason ? escapeHtml(includedReason) : `${escapeHtml(vehicle.shortName)} rate`}</span>
               </div>
               <button type="button"
@@ -784,7 +784,7 @@
         </div>
         <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 12px; border-top: 1px solid var(--border-subtle);">
           <div class="price-tag">
-            ${btzIncluded ? `<span style="color:#86efac; font-size:1.35rem;">FREE / INCLUDED</span>` : formatPeso(vehicle.backToZero)}
+            ${btzIncluded ? `<span style="color: var(--tone-green); font-size:1.35rem;">FREE / INCLUDED</span>` : formatPeso(vehicle.backToZero)}
             <span class="price-unit">${btzIncluded ? escapeHtml(btzIncluded) : `${escapeHtml(vehicle.shortName)} rate`}</span>
           </div>
           <button type="button"
@@ -856,7 +856,7 @@
             </div>
             <div style="text-align: right; flex-shrink: 0;">
               <div style="font-family: var(--font-display); font-size: 1.45rem; font-weight: 800; font-style: italic; margin-bottom: 6px;">
-                ${includedReason ? `<span style="color:#86efac; font-size:1rem;">COVERED</span>` : formatPeso(price)}
+                ${includedReason ? `<span style="color: var(--tone-green); font-size:1rem;">COVERED</span>` : formatPeso(price)}
               </div>
               <button type="button"
                 class="btn btn-sm ${added ? "btn-added" : includedReason ? "btn-included" : "btn-outline"}"
@@ -882,7 +882,7 @@
         return `
           <tr class="${v.id === state.vehicleSizeId ? "active-row" : ""}" data-select-vehicle="${v.id}" style="cursor: pointer;">
             <td>
-              <strong style="color: #fff;">${escapeHtml(v.name)}</strong>
+              <strong style="color: var(--text-primary);">${escapeHtml(v.name)}</strong>
               <div style="font-size: 0.74rem; color: var(--text-muted);">${escapeHtml(v.examples)}</div>
             </td>
             ${cells}
@@ -1006,7 +1006,7 @@
       : `<div style="color:#94a3b8;">General Bay Reservation (Services to be confirmed on-site)</div>`;
 
     document.getElementById("receiptBody").innerHTML = `
-      <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:14px; background:rgba(255,255,255,0.03); padding:14px; border-radius:10px;">
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:14px; background:var(--bg-secondary); padding:14px; border-radius:10px;">
         <div><small style="color:#94a3b8;">Customer</small><br/><strong>${escapeHtml(booking.customerName)}</strong></div>
         <div><small style="color:#94a3b8;">Mobile</small><br/><strong>${escapeHtml(booking.customerPhone)}</strong></div>
         <div><small style="color:#94a3b8;">Schedule</small><br/><strong>${escapeHtml(booking.date)} @ ${escapeHtml(booking.timeSlot)}</strong></div>
@@ -1020,7 +1020,7 @@
         <strong>Estimated Total</strong>
         <strong style="color:#e11d48; font-size:1.5rem; font-family:var(--font-display); font-style:italic;">${formatPeso(booking.estimatedTotal)}</strong>
       </div>
-      ${booking.notes ? `<div style="margin-top:10px; font-size:0.84rem; color:#cbd5e1;"><strong>Notes:</strong> ${escapeHtml(booking.notes)}</div>` : ""}
+      ${booking.notes ? `<div style="margin-top:10px; font-size:0.84rem; color: var(--text-secondary);"><strong>Notes:</strong> ${escapeHtml(booking.notes)}</div>` : ""}
     `;
     openModal("receiptModal");
   }
@@ -1204,11 +1204,11 @@
         <div class="kpi-label">Total Reviews</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-val" style="color: #86efac;">${fiveStarCount}</div>
+        <div class="kpi-val" style="color: var(--tone-green);">${fiveStarCount}</div>
         <div class="kpi-label">5-Star Ratings</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-val" style="color: #fda4af;">${stats.count ? Math.round((fiveStarCount / stats.count) * 100) : 0}%</div>
+        <div class="kpi-val" style="color: var(--tone-rose);">${stats.count ? Math.round((fiveStarCount / stats.count) * 100) : 0}%</div>
         <div class="kpi-label">5-Star Satisfaction</div>
       </div>`;
 
@@ -1278,11 +1278,11 @@
         <div class="kpi-label">Total Bookings</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-val" style="color: #fda4af;">${activeQueue}</div>
+        <div class="kpi-val" style="color: var(--tone-rose);">${activeQueue}</div>
         <div class="kpi-label">Active Queue</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-val" style="color: #86efac;">${completed}</div>
+        <div class="kpi-val" style="color: var(--tone-green);">${completed}</div>
         <div class="kpi-label">Completed Jobs</div>
       </div>
       <div class="kpi-card">
@@ -1312,13 +1312,13 @@
         return `
           <tr>
             <td>
-              <strong style="color:#fda4af;">${escapeHtml(b.refCode)}</strong>
+              <strong style="color: var(--tone-rose);">${escapeHtml(b.refCode)}</strong>
               <div style="font-size:0.78rem; color:var(--text-muted);">${escapeHtml(b.date)} • ${escapeHtml(b.timeSlot)}</div>
             </td>
             <td>
               <strong>${escapeHtml(b.customerName)}</strong>
               <div style="font-size:0.78rem; color:var(--text-muted);">${escapeHtml(b.customerPhone || "Walk-in")}</div>
-              <div style="font-size:0.78rem; color:#cbd5e1;">${escapeHtml(b.vehicleSizeLabel)} ${b.vehicleModel ? "• " + escapeHtml(b.vehicleModel) : ""}</div>
+              <div style="font-size:0.78rem; color: var(--text-secondary);">${escapeHtml(b.vehicleSizeLabel)} ${b.vehicleModel ? "• " + escapeHtml(b.vehicleModel) : ""}</div>
             </td>
             <td style="max-width:240px;">
               <div>${servicesText}</div>
@@ -1608,7 +1608,7 @@
       const q = document.getElementById("trackerInput").value.trim();
       const resultEl = document.getElementById("trackerResult");
       if (!q) {
-        resultEl.innerHTML = `<div class="tracker-result" style="color:#fda4af;">Enter a Booking Code (e.g. BAE-...) or your mobile number.</div>`;
+        resultEl.innerHTML = `<div class="tracker-result" style="color: var(--tone-rose);">Enter a Booking Code (e.g. BAE-...) or your mobile number.</div>`;
         return;
       }
       const matches = await lookupBooking(q);

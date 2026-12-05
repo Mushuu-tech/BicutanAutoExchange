@@ -563,7 +563,7 @@
 
     document.getElementById("overviewKpis").innerHTML = `
       <div class="kpi-card">
-        <div class="kpi-val" style="color: #fda4af;">${activeQueue.length}</div>
+        <div class="kpi-val" style="color: var(--tone-rose);">${activeQueue.length}</div>
         <div class="kpi-label">Active Bay Queue</div>
       </div>
       <div class="kpi-card">
@@ -571,7 +571,7 @@
         <div class="kpi-label">Scheduled Today</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-val" style="color: #86efac;">${completed.length}</div>
+        <div class="kpi-val" style="color: var(--tone-green);">${completed.length}</div>
         <div class="kpi-label">Completed Jobs</div>
       </div>
       <div class="kpi-card">
@@ -595,12 +595,12 @@
           (b) => `
           <tr>
             <td>
-              <strong style="color:#fda4af;">${escapeHtml(b.refCode)}</strong>
+              <strong style="color: var(--tone-rose);">${escapeHtml(b.refCode)}</strong>
               <div style="font-size:0.76rem; color:var(--text-muted);">${escapeHtml(b.date)} • ${escapeHtml(b.timeSlot)}</div>
             </td>
             <td>
               <strong>${escapeHtml(b.customerName)}</strong>
-              <div style="font-size:0.76rem; color:#cbd5e1;">${escapeHtml(b.vehicleSizeLabel)}${b.vehicleModel ? " • " + escapeHtml(b.vehicleModel) : ""}</div>
+              <div style="font-size:0.76rem; color: var(--text-secondary);">${escapeHtml(b.vehicleSizeLabel)}${b.vehicleModel ? " • " + escapeHtml(b.vehicleModel) : ""}</div>
             </td>
             <td>
               <div class="price-cell-admin">
@@ -679,14 +679,14 @@
         return `
           <tr>
             <td>
-              <strong style="color:#fda4af;">${escapeHtml(b.refCode)}</strong>
+              <strong style="color: var(--tone-rose);">${escapeHtml(b.refCode)}</strong>
               <div style="font-size:0.78rem; color:var(--text-muted);">${escapeHtml(b.date)} • ${escapeHtml(b.timeSlot)}</div>
               <div style="font-size:0.72rem; color:var(--text-muted);">${escapeHtml(b.visitType || "")}</div>
             </td>
             <td>
               <strong>${escapeHtml(b.customerName)}</strong>
               <div style="font-size:0.78rem; color:var(--text-muted);">${escapeHtml(b.customerPhone || "Walk-In")}</div>
-              <div style="font-size:0.78rem; color:#cbd5e1;">${escapeHtml(b.vehicleSizeLabel)}${b.vehicleModel ? " • " + escapeHtml(b.vehicleModel) : ""}</div>
+              <div style="font-size:0.78rem; color: var(--text-secondary);">${escapeHtml(b.vehicleSizeLabel)}${b.vehicleModel ? " • " + escapeHtml(b.vehicleModel) : ""}</div>
             </td>
             <td style="max-width:250px;">
               <div>${servicesText}</div>
@@ -731,11 +731,11 @@
         <div class="kpi-label">Total Customer Reviews</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-val" style="color: #86efac;">${stats.fiveStar}</div>
+        <div class="kpi-val" style="color: var(--tone-green);">${stats.fiveStar}</div>
         <div class="kpi-label">5-Star Ratings</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-val" style="color: #fda4af;">${satPct}%</div>
+        <div class="kpi-val" style="color: var(--tone-rose);">${satPct}%</div>
         <div class="kpi-label">5-Star Satisfaction Rate</div>
       </div>`;
 
@@ -750,7 +750,7 @@
             ([name, count]) => `
             <div class="service-breakdown-item">
               <span>${escapeHtml(name)}</span>
-              <strong style="color:#fda4af;">${count}</strong>
+              <strong style="color: var(--tone-rose);">${count}</strong>
             </div>`
           )
           .join("")
