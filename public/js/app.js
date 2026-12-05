@@ -625,6 +625,16 @@
     mapIframe.src = `https://maps.google.com/maps?q=${encodeURIComponent(CONFIG.mapQuery)}&t=&z=16&ie=UTF8&iwloc=&output=embed`;
   }
 
+  const VEHICLE_SIZE_IMAGES = {
+    small: "assets/vehicles/cars/small.png",
+    medium: "assets/vehicles/cars/medium.png",
+    largeA: "assets/vehicles/cars/large-a.png",
+    largeB: "assets/vehicles/cars/large-b.png",
+    xlarge: "assets/vehicles/cars/xl.png",
+    xxlarge: "assets/vehicles/cars/2xl.png",
+    van: "assets/vehicles/cars/van.png"
+  };
+
   function renderVehicleTabs() {
     const container = document.getElementById("vehicleTabs");
     const vehicle = getActiveVehicle();
@@ -632,17 +642,25 @@
     document.getElementById("laborActiveSizeLabel").textContent = vehicle.name;
 
     container.innerHTML = DATA.vehicleSizes
-      .map(
-        (v) => `
+      .map((v) => {
+        const imgSrc = VEHICLE_SIZE_IMAGES[v.id] || "";
+        return `
         <button type="button"
           class="vehicle-tab ${v.id === state.vehicleSizeId ? "active" : ""}"
           data-vehicle-id="${v.id}"
           role="tab"
           aria-selected="${v.id === state.vehicleSizeId}">
+          ${
+            imgSrc
+              ? `<div class="vehicle-tab-img-wrap">
+                   <img src="${imgSrc}" alt="${escapeHtml(v.name)} reference" class="vehicle-tab-img" loading="lazy" />
+                 </div>`
+              : ""
+          }
           <span class="vehicle-tab-code">${escapeHtml(v.code)}</span>
           <span class="vehicle-tab-name">${escapeHtml(v.name)}</span>
-        </button>`
-      )
+        </button>`;
+      })
       .join("");
 
     // Sync select dropdown in booking form
