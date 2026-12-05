@@ -3837,3 +3837,111 @@ button {
     grid-template-columns: 1fr;
   }
 }
+
+
+/* ==========================================================================
+   Vehicle Visual Reference Showcase (Motorcycle & Car Size Guides)
+   ========================================================================== */
+.vehicle-ref-panel {
+  margin-top: 22px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: 20px 22px;
+}
+
+.vehicle-ref-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px 18px;
+  margin-bottom: 16px;
+}
+
+.vehicle-ref-title {
+  font-family: var(--font-display);
+  font-size: 1.45rem;
+  font-weight: 800;
+  font-style: italic;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  line-height: 1.1;
+  margin-top: 6px;
+  color: var(--text-primary);
+}
+
+.vehicle-ref-sub {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.vehicle-ref-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.vehicle-ref-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 8px 8px 10px;
+  transition: transform var(--transition), border-color var(--transition), box-shadow var(--transition);
+}
+
+.vehicle-ref-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--crimson-bright);
+  box-shadow: 0 8px 20px rgba(200, 16, 46, 0.16);
+}
+
+.vehicle-ref-img-wrap {
+  width: 100%;
+  height: 98px;
+  border-radius: 8px;
+  background: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px;
+  overflow: hidden;
+}
+
+.vehicle-ref-img-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.vehicle-ref-name {
+  margin-top: 8px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  text-align: center;
+  line-height: 1.2;
+}
+
+@media (max-width: 960px) {
+  .vehicle-ref-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 520px) {
+  .vehicle-ref-panel {
+    padding: 16px 14px;
+  }
+  .vehicle-ref-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .vehicle-ref-img-wrap {
+    height: 90px;
+  }
+}

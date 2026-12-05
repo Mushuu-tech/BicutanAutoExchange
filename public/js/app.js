@@ -2031,7 +2031,9 @@
     document.addEventListener("click", (e) => {
       const card = e.target.closest("[data-lightbox-src]");
       if (!card) return;
-      document.getElementById("lightboxImg").src = card.dataset.lightboxSrc;
+      const imgEl = document.getElementById("lightboxImg");
+      imgEl.src = card.dataset.lightboxSrc;
+      imgEl.style.background = card.dataset.lightboxBg || "#000";
       document.getElementById("lightboxTitle").textContent = card.dataset.lightboxTitle || "Shop Gallery Photo";
       openModal("photoLightboxModal");
     });
