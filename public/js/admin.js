@@ -575,11 +575,11 @@
         <div class="kpi-label">Completed Jobs</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-val" style="color: #7dd3fc;">${formatPeso(revenue)}</div>
+        <div class="kpi-val" style="color: var(--tone-blue);">${formatPeso(revenue)}</div>
         <div class="kpi-label">Est. Total Revenue</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-val" style="color: #fbbf24;">${fbStats.average} ★</div>
+        <div class="kpi-val" style="color: var(--tone-amber);">${fbStats.average} ★</div>
         <div class="kpi-label">Avg Rating (${fbStats.count} reviews)</div>
       </div>`;
 
@@ -723,7 +723,7 @@
 
     document.getElementById("feedbackKpis").innerHTML = `
       <div class="kpi-card">
-        <div class="kpi-val" style="color: #fbbf24;">${stats.average} ★</div>
+        <div class="kpi-val" style="color: var(--tone-amber);">${stats.average} ★</div>
         <div class="kpi-label">Average Rating</div>
       </div>
       <div class="kpi-card">

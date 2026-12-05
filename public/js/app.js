@@ -1196,7 +1196,7 @@
 
     kpiWrap.innerHTML = `
       <div class="kpi-card">
-        <div class="kpi-val" style="color: #fbbf24;">${stats.average} ★</div>
+        <div class="kpi-val" style="color: var(--tone-amber);">${stats.average} ★</div>
         <div class="kpi-label">Average Rating</div>
       </div>
       <div class="kpi-card">
@@ -1286,7 +1286,7 @@
         <div class="kpi-label">Completed Jobs</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-val" style="color: #7dd3fc;">${formatPeso(totalRevenue)}</div>
+        <div class="kpi-val" style="color: var(--tone-blue);">${formatPeso(totalRevenue)}</div>
         <div class="kpi-label">Est. Active &amp; Done Revenue</div>
       </div>`;
 

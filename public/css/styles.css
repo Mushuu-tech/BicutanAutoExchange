@@ -3630,3 +3630,8 @@ button {
 [data-theme="light"] .admin-login-card {
   box-shadow: 0 20px 50px rgba(15, 23, 42, 0.12);
 }
+
+:root { --tone-blue: #7dd3fc; --tone-amber: #fbbf24; }
+[data-theme="light"] { --tone-blue: #0369a1; --tone-amber: #b45309; }
+[data-theme="light"] .kpi-label { color: #475569; }
+
