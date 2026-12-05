@@ -1569,11 +1569,13 @@
       const isHome = next === "Home Service";
       const homeFields = document.getElementById("homeServiceFields");
       const visitGroup = document.getElementById("visitTypeGroup");
+      const homePropGroup = document.getElementById("homePropertyGroup");
       const payNote = document.getElementById("summaryPaymentNote");
       const submitNote = document.getElementById("bookingSubmitNote");
 
-      if (homeFields) homeFields.style.display = isHome ? "block" : "none";
+      if (homeFields) homeFields.style.display = isHome ? "flex" : "none";
       if (visitGroup) visitGroup.style.display = isHome ? "none" : "flex";
+      if (homePropGroup) homePropGroup.style.display = isHome ? "flex" : "none";
       if (payNote) {
         payNote.textContent = isHome
           ? "Transport fee depends on location (confirmed upon booking)"
@@ -1616,7 +1618,10 @@
       const serviceLocation = state.serviceLocation === "Home Service" ? "Home Service" : "In-Shop";
       const serviceAddress = serviceLocation === "Home Service" ? (document.getElementById("serviceAddress")?.value.trim() || "") : "";
       const serviceLandmark = serviceLocation === "Home Service" ? (document.getElementById("serviceLandmark")?.value.trim() || "") : "";
-      const visitType = serviceLocation === "Home Service" ? "Home Service Dispatch" : document.getElementById("visitType").value;
+      const visitType =
+        serviceLocation === "Home Service"
+          ? (document.getElementById("homePropertyType")?.value || "Home Service Dispatch")
+          : document.getElementById("visitType").value;
       const notes = document.getElementById("bookingNotes").value.trim();
 
       if (!name || !phone || !date) {

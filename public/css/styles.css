@@ -1566,12 +1566,13 @@ button {
   display: grid;
   grid-template-columns: 1fr 1.25fr;
   gap: 28px;
-  align-items: stretch;
+  align-items: start;
 }
 
 .booking-layout > div {
   display: flex;
   flex-direction: column;
+  min-width: 0;
 }
 
 .summary-card {
@@ -1579,7 +1580,8 @@ button {
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
   padding: 26px;
-  height: 100%;
+  position: sticky;
+  top: 96px;
   display: flex;
   flex-direction: column;
 }
@@ -3714,18 +3716,20 @@ button {
 }
 
 .home-service-box {
-  background: rgba(200, 16, 46, 0.06);
+  background: rgba(200, 16, 46, 0.05);
   border: 1px solid var(--border-crimson);
   border-radius: var(--radius-md);
-  padding: 15px 16px;
-  margin-bottom: 16px;
+  padding: 16px;
 }
 
 .home-service-notice {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
-  font-size: 0.82rem;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 0.78rem;
   line-height: 1.5;
   color: var(--text-secondary);
 }
