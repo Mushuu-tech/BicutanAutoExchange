@@ -8,8 +8,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;0,800;1,700;1,800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css?v=20261206c" />
-  <script src="js/theme.js?v=20261206c"></script>
+  <link rel="stylesheet" href="css/styles.css?v=20261206i" />
+  <script src="js/theme.js?v=20261206i"></script>
   <style>
     .feedback-page {
       min-height: 100vh;
@@ -107,14 +107,24 @@
     }
 
     .service-chips {
-      display: flex;
-      flex-wrap: wrap;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 8px;
     }
 
+    .service-chips .service-chip:last-child:nth-child(odd) {
+      grid-column: 1 / -1;
+    }
+
     .service-chip {
-      padding: 8px 13px;
-      border-radius: 999px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      width: 100%;
+      min-height: 40px;
+      padding: 8px 12px;
+      border-radius: 10px;
       background: var(--bg-secondary);
       border: 1px solid var(--border-strong);
       font-size: 0.82rem;
@@ -136,8 +146,8 @@
     }
 
     .vehicle-chips {
-      display: flex;
-      flex-wrap: wrap;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 8px;
       margin-top: 6px;
     }
@@ -186,12 +196,22 @@
       }
 
       .service-chip {
-        padding: 8px 12px;
-        font-size: 0.8rem;
+        padding: 8px 10px;
+        font-size: 0.78rem;
+      }
+
+      .vehicle-chips {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
       }
 
       .thankyou-state .btn {
         width: 100%;
+      }
+    }
+
+    @media (max-width: 390px) {
+      .service-chips {
+        grid-template-columns: 1fr;
       }
     }
   </style>
@@ -239,17 +259,34 @@
             <div class="star-label" id="starLabel">Tap a star from 1 to 5</div>
           </div>
 
-          <!-- Step 2: Services Availed -->
+          <!-- Step 2: Service Location (In-Shop Bay vs Home Service) -->
+          <div style="margin-bottom: 22px;">
+            <label class="form-label" style="display: block; font-size: 0.92rem; color: var(--text-primary); margin-bottom: 8px;">
+              2. Where did you avail your service? *
+            </label>
+            <div class="service-mode-toggle" id="fbLocationToggle" role="radiogroup" aria-label="Service Location">
+              <button type="button" class="service-mode-btn active" data-fb-loc="In-Shop" aria-checked="true">
+                <span class="service-mode-title">In-Shop Bay</span>
+                <span class="service-mode-sub">SM City Bicutan Bldg. A</span>
+              </button>
+              <button type="button" class="service-mode-btn" data-fb-loc="Home Service" aria-checked="false">
+                <span class="service-mode-title">Home Service</span>
+                <span class="service-mode-sub">At My Location</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Step 3: Services Availed -->
           <div style="margin-bottom: 22px;">
             <label class="form-label" style="display: block; font-size: 0.92rem; color: var(--text-primary);">
-              2. Which services did you avail? (Select all that apply) *
+              3. Which services did you avail? (Select all that apply) *
             </label>
             <div id="serviceChipsContainer"></div>
           </div>
 
-          <!-- Step 3: Vehicle Type (Optional) -->
+          <!-- Step 4: Vehicle Type (Optional) -->
           <div style="margin-bottom: 18px;">
-            <label class="form-label" style="display: block;">3. Vehicle Type (Optional)</label>
+            <label class="form-label" style="display: block; font-size: 0.92rem; color: var(--text-primary);">4. Vehicle Type (Optional)</label>
             <div class="vehicle-chips" id="vehicleChips">
               <button type="button" class="service-chip" data-vtype="Hatchback">Hatchback</button>
               <button type="button" class="service-chip" data-vtype="Sedan">Sedan</button>
@@ -301,8 +338,8 @@
     </div>
   </main>
 
-  <script src="js/config.js?v=20261206c"></script>
-  <script src="js/pricing-data.js?v=20261206c"></script>
+  <script src="js/config.js?v=20261206i"></script>
+  <script src="js/pricing-data.js?v=20261206i"></script>
   <script>
     (function () {
       "use strict";
@@ -320,6 +357,7 @@
           title: "Carwash & Express Care",
           items: [
             "Car Wash",
+            "Waterless Car Wash",
             "Hand Wax (Free Wash)",
             "Headlight Restoration",
             "Asphalt Removal",
@@ -355,8 +393,21 @@
       ];
 
       let selectedRating = 0;
+      let selectedLocation = "In-Shop";
       const selectedServices = new Set();
       let selectedVehicle = "";
+
+      // Service Location toggle (In-Shop vs Home Service)
+      document.getElementById("fbLocationToggle").addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-fb-loc]");
+        if (!btn) return;
+        selectedLocation = btn.dataset.fbLoc === "Home Service" ? "Home Service" : "In-Shop";
+        document.querySelectorAll("#fbLocationToggle [data-fb-loc]").forEach((b) => {
+          const isActive = b.dataset.fbLoc === selectedLocation;
+          b.classList.toggle("active", isActive);
+          b.setAttribute("aria-checked", String(isActive));
+        });
+      });
 
       // Render service chips
       const chipsWrap = document.getElementById("serviceChipsContainer");
@@ -444,6 +495,7 @@
 
         const payload = {
           rating: selectedRating,
+          serviceLocation: selectedLocation,
           services: Array.from(selectedServices),
           vehicleType: selectedVehicle,
           customerName: document.getElementById("fbName").value.trim() || "Verified Customer",

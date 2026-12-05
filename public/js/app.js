@@ -1172,8 +1172,9 @@
               <div class="review-card-top">
                 <div>
                   <strong>${escapeHtml(fb.customerName || "Verified Customer")}</strong>
-                  <div style="font-size: 0.76rem; color: var(--text-muted);">
-                    ${fb.vehicleType ? escapeHtml(fb.vehicleType) + " • " : ""}${escapeHtml(dateLabel)}
+                  <div style="font-size: 0.76rem; color: var(--text-muted); display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 2px;">
+                    <span>${fb.vehicleType ? escapeHtml(fb.vehicleType) + " • " : ""}${escapeHtml(dateLabel)}</span>
+                    ${fb.serviceLocation === "Home Service" ? `<span class="home-service-badge">Home Service</span>` : ""}
                   </div>
                 </div>
                 <div class="stars-row" style="font-size: 1rem;">${renderStarsText(fb.rating)}</div>

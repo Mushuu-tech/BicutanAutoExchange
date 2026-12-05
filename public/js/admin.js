@@ -642,10 +642,13 @@
         .map(
           (f) => `
           <div style="background:var(--bg-secondary); border:1px solid var(--border-subtle); border-radius:12px; padding:14px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-              <strong>${escapeHtml(f.customerName || "Verified Customer")}</strong>
-              <span style="color:#fbbf24; font-size:0.9rem;">${renderStarsText(f.rating)}</span>
-            </div>
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px; flex-wrap:wrap;">
+                <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                  <strong>${escapeHtml(f.customerName || "Verified Customer")}</strong>
+                  ${f.serviceLocation === "Home Service" ? `<span class="home-service-badge">Home Service</span>` : ""}
+                </div>
+                <span style="color:#fbbf24; font-size:0.9rem;">${renderStarsText(f.rating)}</span>
+              </div>
             <p style="font-size:0.84rem; color:var(--text-secondary); margin-bottom:8px;">
               ${f.comment ? `"${escapeHtml(f.comment)}"` : `Rated ${f.rating} out of 5 stars.`}
             </p>
@@ -803,6 +806,7 @@
             <td>
               <strong>${escapeHtml(f.customerName || "Verified Customer")}</strong>
               <div style="font-size:0.76rem; color:var(--text-muted);">${escapeHtml(f.vehicleType || "—")}</div>
+              ${f.serviceLocation === "Home Service" ? `<span class="home-service-badge" style="margin-top:4px;">Home Service</span>` : `<div style="font-size:0.72rem; color:var(--text-muted); margin-top:2px;">In-Shop Bay</div>`}
             </td>
             <td style="max-width:220px;"><div class="review-tags">${tags}</div></td>
             <td style="max-width:260px; color:var(--text-secondary);">${escapeHtml(f.comment || "—")}</td>
@@ -1052,6 +1056,124 @@
   // =========================================================================
   // Dedicated Walk-In Intake Section (Live-Priced Service Picker)
   // =========================================================================
+  const WALKIN_INCLUSION_RULES = {
+    "detailing-full-detailing": {
+      label: "Included in Full Detailing",
+      covers: [
+        "detailing-exterior-detailing",
+        "detailing-interior-detailing",
+        "express-carWash",
+        "express-handWax",
+        "express-engineWash",
+        "express-waxDualAction",
+        "back-to-zero",
+        "labor-handwax-labor"
+      ]
+    },
+    "detailing-exterior-detailing": {
+      label: "Included in Exterior Detailing",
+      covers: [
+        "express-carWash",
+        "express-handWax",
+        "express-waxDualAction",
+        "labor-handwax-labor"
+      ]
+    },
+    "detailing-interior-detailing": {
+      label: "Free w/ Interior Detailing",
+      covers: ["back-to-zero"]
+    },
+    "express-handWax": {
+      label: "Free w/ Hand Wax",
+      covers: ["express-carWash", "labor-handwax-labor"]
+    }
+  };
+
+  const WALKIN_EXCLUSIVE_GROUPS = [
+    ["express-handWax", "express-waxDualAction", "labor-handwax-labor"],
+    ["express-armorAll", "labor-armor-all-labor"],
+    [
+      "moto-wash-moto-under-350-wash",
+      "moto-wax-moto-under-350-wash",
+      "moto-wash-moto-400-above-wash",
+      "moto-wax-moto-400-above-wash"
+    ]
+  ];
+
+  function getWalkinInclusionReason(itemId) {
+    for (const selectedId of state.walkinSelectedIds) {
+      const rule = WALKIN_INCLUSION_RULES[selectedId];
+      if (rule && rule.covers.includes(itemId)) {
+        return rule.label;
+      }
+    }
+    return null;
+  }
+
+  function removeWalkinCoveredItemsFor(parentId, catalogById) {
+    const rule = WALKIN_INCLUSION_RULES[parentId];
+    if (!rule) return [];
+    const removedNames = [];
+    rule.covers.forEach((cid) => {
+      if (state.walkinSelectedIds.has(cid)) {
+        state.walkinSelectedIds.delete(cid);
+        removedNames.push(catalogById[cid]?.name || cid);
+      }
+    });
+    return removedNames;
+  }
+
+  function toggleWalkinService(itemId) {
+    const catalogItems = buildWalkinCatalog().flatMap((g) => g.items);
+    const catalogById = Object.fromEntries(catalogItems.map((i) => [i.id, i]));
+    const item = catalogById[itemId];
+    if (!item) return;
+
+    if (state.walkinSelectedIds.has(itemId)) {
+      state.walkinSelectedIds.delete(itemId);
+      renderWalkinSection();
+      return;
+    }
+
+    const includedReason = getWalkinInclusionReason(itemId);
+    if (includedReason) {
+      showToast(`${item.name} is already ${includedReason.toLowerCase()}.`);
+      return;
+    }
+
+    // Auto-upgrade Exterior + Interior -> Full Detailing Package (saves ₱500)
+    const isExtAndInt =
+      (itemId === "detailing-exterior-detailing" && state.walkinSelectedIds.has("detailing-interior-detailing")) ||
+      (itemId === "detailing-interior-detailing" && state.walkinSelectedIds.has("detailing-exterior-detailing"));
+    if (isExtAndInt) {
+      state.walkinSelectedIds.delete("detailing-exterior-detailing");
+      state.walkinSelectedIds.delete("detailing-interior-detailing");
+      removeWalkinCoveredItemsFor("detailing-full-detailing", catalogById);
+      state.walkinSelectedIds.add("detailing-full-detailing");
+      showToast("Auto-upgraded to Full Detailing Package (saves ₱500 — Carwash, Engine & Bac to Zero included!).");
+      renderWalkinSection();
+      return;
+    }
+
+    // Replace mutually exclusive options (e.g. Hand Wax vs DA Polisher vs Labor, or Motorcycle tiers)
+    for (const group of WALKIN_EXCLUSIVE_GROUPS) {
+      if (group.includes(itemId)) {
+        group.forEach((otherId) => {
+          if (otherId !== itemId) state.walkinSelectedIds.delete(otherId);
+        });
+      }
+    }
+
+    // Remove any previously selected items now covered by this bundle
+    const removedCovered = removeWalkinCoveredItemsFor(itemId, catalogById);
+    state.walkinSelectedIds.add(itemId);
+
+    if (removedCovered.length) {
+      showToast(`${item.name} selected — ${removedCovered.join(", ")} already included!`);
+    }
+    renderWalkinSection();
+  }
+
   function getWalkinVehicle() {
     return DATA.vehicleSizes.find((v) => v.id === state.walkinVehicleSizeId) || DATA.vehicleSizes[0];
   }
@@ -1180,12 +1302,17 @@
                     </div>`;
                 }
                 const selected = state.walkinSelectedIds.has(item.id);
+                const includedReason = !selected ? getWalkinInclusionReason(item.id) : null;
                 return `
                   <button type="button"
-                    class="walkin-svc-chip ${selected ? "selected" : ""}"
-                    data-walkin-svc-id="${escapeHtml(item.id)}">
-                    <span>${selected ? "✓ " : "+ "}${escapeHtml(item.name)}</span>
-                    <span class="chip-price">${formatPeso(item.price)}</span>
+                    class="walkin-svc-chip ${selected ? "selected" : includedReason ? "included" : ""}"
+                    data-walkin-svc-id="${escapeHtml(item.id)}"
+                    ${includedReason ? `title="${escapeHtml(includedReason)}"` : ""}>
+                    <div class="walkin-chip-main">
+                      <span>${selected || includedReason ? "✓ " : "+ "}${escapeHtml(item.name)}</span>
+                      ${includedReason ? `<small class="walkin-included-note">${escapeHtml(includedReason)}</small>` : ""}
+                    </div>
+                    <span class="chip-price">${includedReason ? "INCLUDED" : formatPeso(item.price)}</span>
                   </button>`;
               })
               .join("")}
@@ -1566,13 +1693,7 @@
 
       const chip = e.target.closest("[data-walkin-svc-id]");
       if (!chip) return;
-      const id = chip.dataset.walkinSvcId;
-      if (state.walkinSelectedIds.has(id)) {
-        state.walkinSelectedIds.delete(id);
-      } else {
-        state.walkinSelectedIds.add(id);
-      }
-      renderWalkinSection();
+      toggleWalkinService(chip.dataset.walkinSvcId);
     });
 
     document.getElementById("walkinClearServicesBtn").addEventListener("click", () => {

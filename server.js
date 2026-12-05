@@ -741,6 +741,7 @@ const server = http.createServer(async (req, res) => {
         id: `FB-${Date.now().toString().slice(-6)}-${Math.floor(100 + Math.random() * 900)}`,
         customerName: String(body.customerName || "Verified Customer").trim() || "Verified Customer",
         rating,
+        serviceLocation: body.serviceLocation === "Home Service" ? "Home Service" : "In-Shop",
         services,
         vehicleType: String(body.vehicleType || "").trim(),
         comment: String(body.comment || "").trim(),
