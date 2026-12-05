@@ -6,12 +6,17 @@
  */
 const http = require("http");
 const https = require("https");
+const crypto = require("crypto");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const { URL } = require("url");
 
 const PORT = Number(process.env.PORT) || 3000;
+const OWNER_PIN = String(process.env.OWNER_PIN || "842906").trim();
+const STAFF_PIN = String(process.env.STAFF_PIN || "519034").trim();
+const ACTIVE_SESSIONS = new Map(); // token -> { role, createdAt }
+const LOGIN_ATTEMPTS = new Map(); // ip -> { count, blockedUntil }
 const PUBLIC_DIR = path.join(__dirname, "public");
 const DATA_DIR = path.join(__dirname, "data");
 const BOOKINGS_FILE = path.join(DATA_DIR, "bookings.json");
@@ -247,6 +252,40 @@ function sendViaSemaphore(apiKey, senderName, number, message) {
   });
 }
 
+function timingSafeEqualStr(a, b) {
+  const bufA = Buffer.from(String(a || ""), "utf8");
+  const bufB = Buffer.from(String(b || ""), "utf8");
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+function getSessionFromReq(req) {
+  const auth = String(req.headers.authorization || "");
+  const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+  if (!token) return null;
+  const session = ACTIVE_SESSIONS.get(token);
+  if (!session) return null;
+  // 24-hour session expiry
+  if (Date.now() - session.createdAt > 24 * 60 * 60 * 1000) {
+    ACTIVE_SESSIONS.delete(token);
+    return null;
+  }
+  return session;
+}
+
+function requireAuth(req, res, requiredRole = "staff") {
+  const session = getSessionFromReq(req);
+  if (!session) {
+    sendJson(res, 401, { error: "Unauthorized. Please sign in to the Admin Portal." });
+    return null;
+  }
+  if (requiredRole === "owner" && session.role !== "owner") {
+    sendJson(res, 403, { error: "Owner / Admin access required." });
+    return null;
+  }
+  return session;
+}
+
 function sendJson(res, statusCode, data) {
   const payload = JSON.stringify(data);
   res.writeHead(statusCode, {
@@ -401,8 +440,65 @@ const server = http.createServer(async (req, res) => {
     });
   }
 
+  // ==================== PORTAL AUTHENTICATION API ====================
+  if (req.method === "POST" && pathname === "/api/auth/login") {
+    try {
+      const clientIp = String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || "unknown").split(",")[0].trim();
+      const attempt = LOGIN_ATTEMPTS.get(clientIp) || { count: 0, blockedUntil: 0 };
+      if (attempt.blockedUntil > Date.now()) {
+        const secs = Math.ceil((attempt.blockedUntil - Date.now()) / 1000);
+        return sendJson(res, 429, { error: `Too many failed attempts. Try again in ${secs}s.` });
+      }
+
+      const body = await parseBody(req);
+      const role = body.role === "staff" ? "staff" : "owner";
+      const pin = String(body.pin || "").trim();
+
+      let valid = false;
+      let grantedRole = role;
+      if (role === "owner" && timingSafeEqualStr(pin, OWNER_PIN)) {
+        valid = true;
+        grantedRole = "owner";
+      } else if (role === "staff" && (timingSafeEqualStr(pin, STAFF_PIN) || timingSafeEqualStr(pin, OWNER_PIN))) {
+        valid = true;
+        grantedRole = "staff";
+      }
+
+      if (!valid) {
+        attempt.count += 1;
+        if (attempt.count >= 5) {
+          attempt.blockedUntil = Date.now() + 60 * 1000;
+          attempt.count = 0;
+        }
+        LOGIN_ATTEMPTS.set(clientIp, attempt);
+        return sendJson(res, 401, { error: "Invalid PIN for the selected role." });
+      }
+
+      LOGIN_ATTEMPTS.delete(clientIp);
+      const token = crypto.randomBytes(24).toString("hex");
+      ACTIVE_SESSIONS.set(token, { role: grantedRole, createdAt: Date.now() });
+      return sendJson(res, 200, { ok: true, role: grantedRole, token });
+    } catch (err) {
+      return sendJson(res, 400, { error: err.message });
+    }
+  }
+
+  if (req.method === "GET" && pathname === "/api/auth/me") {
+    const session = getSessionFromReq(req);
+    if (!session) return sendJson(res, 401, { authenticated: false });
+    return sendJson(res, 200, { authenticated: true, role: session.role });
+  }
+
+  if (req.method === "POST" && pathname === "/api/auth/logout") {
+    const auth = String(req.headers.authorization || "");
+    const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+    if (token) ACTIVE_SESSIONS.delete(token);
+    return sendJson(res, 200, { ok: true });
+  }
+
   // ==================== BOOKINGS API ====================
   if (req.method === "GET" && pathname === "/api/bookings") {
+    if (!requireAuth(req, res, "staff")) return;
     return sendJson(res, 200, { bookings: readJsonArray(BOOKINGS_FILE) });
   }
 
@@ -456,6 +552,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method === "PATCH" && pathname.startsWith("/api/bookings/")) {
+    if (!requireAuth(req, res, "staff")) return;
     const refCode = decodeURIComponent(pathname.replace("/api/bookings/", ""));
     try {
       const body = await parseBody(req);
@@ -504,6 +601,7 @@ const server = http.createServer(async (req, res) => {
 
   // ==================== SMS NOTIFICATIONS API ====================
   if (req.method === "GET" && pathname === "/api/sms/config") {
+    if (!requireAuth(req, res, "staff")) return;
     const cfg = readSmsConfig();
     return sendJson(res, 200, {
       config: {
@@ -515,6 +613,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method === "PUT" && pathname === "/api/sms/config") {
+    if (!requireAuth(req, res, "owner")) return;
     try {
       const body = await parseBody(req);
       const current = readSmsConfig();
@@ -546,6 +645,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method === "POST" && pathname === "/api/sms/send") {
+    if (!requireAuth(req, res, "staff")) return;
     try {
       const body = await parseBody(req);
       const refCode = String(body.refCode || "").trim();
@@ -582,6 +682,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method === "DELETE" && pathname.startsWith("/api/bookings/")) {
+    if (!requireAuth(req, res, "owner")) return;
     const refCode = decodeURIComponent(pathname.replace("/api/bookings/", ""));
     const bookings = readJsonArray(BOOKINGS_FILE);
     const next = bookings.filter((b) => b.refCode !== refCode);
@@ -638,6 +739,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method === "DELETE" && pathname.startsWith("/api/feedbacks/")) {
+    if (!requireAuth(req, res, "owner")) return;
     const id = decodeURIComponent(pathname.replace("/api/feedbacks/", ""));
     const feedbacks = readJsonArray(FEEDBACKS_FILE);
     const next = feedbacks.filter((f) => f.id !== id);
@@ -663,6 +765,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method === "PUT" && pathname === "/api/pricing") {
+    if (!requireAuth(req, res, "owner")) return;
     try {
       const body = await parseBody(req);
       const pricing = body && body.pricing ? body.pricing : body;
@@ -679,6 +782,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method === "DELETE" && pathname === "/api/pricing") {
+    if (!requireAuth(req, res, "owner")) return;
     ensureDataStore();
     if (fs.existsSync(PRICING_FILE)) {
       fs.unlinkSync(PRICING_FILE);
@@ -692,6 +796,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method === "POST" && pathname === "/api/gallery/before-after") {
+    if (!requireAuth(req, res, "owner")) return;
     try {
       const body = await parseBody(req, 18 * 1024 * 1024);
       const title = String(body.title || "").trim();
@@ -725,6 +830,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method === "POST" && pathname === "/api/gallery/showcase") {
+    if (!requireAuth(req, res, "owner")) return;
     try {
       const body = await parseBody(req, 12 * 1024 * 1024);
       const title = String(body.title || "").trim();
@@ -750,6 +856,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method === "DELETE" && pathname.startsWith("/api/gallery/")) {
+    if (!requireAuth(req, res, "owner")) return;
     const parts = pathname.replace("/api/gallery/", "").split("/");
     const type = parts[0];
     const id = decodeURIComponent(parts[1] || "");
@@ -791,5 +898,5 @@ server.listen(PORT, () => {
   if (lanIp) {
     console.log(`   Shop Wi-Fi QR: http://${lanIp}:${PORT}/feedback.html`);
   }
-  console.log(`   Admin Portal:  http://localhost:${PORT}/admin (Owner PIN: 1234 | Staff PIN: 0000)\n`);
+  console.log(`   Admin Portal:  http://localhost:${PORT}/admin (Secured via OWNER_PIN / STAFF_PIN env vars)\n`);
 });

@@ -14,7 +14,7 @@ node server.js
 Then open:
 - **Customer Website**: `http://localhost:3000`
 - **Customer QR Feedback Page**: `http://localhost:3000/feedback`
-- **Dedicated Owner & Staff Admin Portal**: `http://localhost:3000/admin` (Owner PIN: `1234` | Staff PIN: `0000`)
+- **Dedicated Owner & Staff Admin Portal**: `http://localhost:3000/admin` *(Set `OWNER_PIN` and `STAFF_PIN` in your hosting environment variables)*
 
 *(You can also open `public/index.html` directly without a server — it automatically falls back to browser `localStorage`.)*
 

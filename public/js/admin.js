@@ -11,6 +11,7 @@
   const LOCAL_FEEDBACK_KEY = "bae_feedbacks_v1";
   const LOCAL_PRICING_KEY = "bae_custom_pricing_v1";
   const SESSION_ROLE_KEY = "bae_portal_role";
+  const SESSION_TOKEN_KEY = "bae_portal_token";
 
   const VIEW_TITLES = {
     overview: "Operations Overview",
@@ -28,6 +29,7 @@
   const state = {
     selectedLoginRole: "owner",
     authenticatedRole: null, // "owner" | "staff"
+    authToken: null,
     activeView: "overview",
     apiAvailable: false,
     lanFeedbackUrl: null,
@@ -91,6 +93,12 @@
     return state.authenticatedRole === "owner";
   }
 
+  function authHeaders(extra = {}) {
+    return state.authToken
+      ? { ...extra, Authorization: `Bearer ${state.authToken}` }
+      : { ...extra };
+  }
+
   // =========================================================================
   // API + LocalStorage Layer
   // =========================================================================
@@ -131,7 +139,7 @@
   async function fetchBookings() {
     if (state.apiAvailable) {
       try {
-        const res = await fetch("/api/bookings", { cache: "no-store" });
+        const res = await fetch("/api/bookings", { cache: "no-store", headers: authHeaders() });
         if (res.ok) {
           const d = await res.json();
           return Array.isArray(d.bookings) ? d.bookings : [];
@@ -183,7 +191,7 @@
       try {
         const res = await fetch(`/api/bookings/${encodeURIComponent(refCode)}`, {
           method: "PATCH",
-          headers: { "Content-Type": "application/json" },
+          headers: authHeaders({ "Content-Type": "application/json" }),
           body: JSON.stringify(updates)
         });
         if (res.ok) return await res.json();
@@ -249,7 +257,7 @@
   async function fetchSmsConfig() {
     if (state.apiAvailable) {
       try {
-        const res = await fetch("/api/sms/config", { cache: "no-store" });
+        const res = await fetch("/api/sms/config", { cache: "no-store", headers: authHeaders() });
         if (res.ok) {
           const d = await res.json();
           if (d && d.config) {
@@ -267,7 +275,7 @@
     if (state.apiAvailable) {
       const res = await fetch("/api/sms/config", {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: authHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify(payload)
       });
       if (res.ok) {
@@ -305,7 +313,10 @@
   async function deleteBooking(refCode) {
     if (state.apiAvailable) {
       try {
-        const res = await fetch(`/api/bookings/${encodeURIComponent(refCode)}`, { method: "DELETE" });
+        const res = await fetch(`/api/bookings/${encodeURIComponent(refCode)}`, {
+          method: "DELETE",
+          headers: authHeaders()
+        });
         if (res.ok) return true;
       } catch {
         // fallback
@@ -348,7 +359,7 @@
       try {
         const res = await fetch("/api/pricing", {
           method: "PUT",
-          headers: { "Content-Type": "application/json" },
+          headers: authHeaders({ "Content-Type": "application/json" }),
           body: JSON.stringify({ pricing: nextPricing })
         });
         if (res.ok) {
@@ -372,7 +383,7 @@
     }
     if (state.apiAvailable) {
       try {
-        await fetch("/api/pricing", { method: "DELETE" });
+        await fetch("/api/pricing", { method: "DELETE", headers: authHeaders() });
       } catch {
         // ignore
       }
@@ -383,7 +394,10 @@
   async function deleteFeedback(id) {
     if (state.apiAvailable) {
       try {
-        const res = await fetch(`/api/feedbacks/${encodeURIComponent(id)}`, { method: "DELETE" });
+        const res = await fetch(`/api/feedbacks/${encodeURIComponent(id)}`, {
+          method: "DELETE",
+          headers: authHeaders()
+        });
         if (res.ok) return true;
       } catch {
         // fallback
@@ -399,8 +413,12 @@
   // =========================================================================
   // Auth & Navigation
   // =========================================================================
-  function enterDashboard(role) {
+  function enterDashboard(role, token) {
     state.authenticatedRole = role;
+    if (token) {
+      state.authToken = token;
+      sessionStorage.setItem(SESSION_TOKEN_KEY, token);
+    }
     sessionStorage.setItem(SESSION_ROLE_KEY, role);
 
     document.getElementById("loginScreen").style.display = "none";
@@ -432,9 +450,18 @@
     }
   }
 
-  function logout() {
+  async function logout() {
+    if (state.authToken && state.apiAvailable) {
+      try {
+        await fetch("/api/auth/logout", { method: "POST", headers: authHeaders() });
+      } catch {
+        // ignore
+      }
+    }
     state.authenticatedRole = null;
+    state.authToken = null;
     sessionStorage.removeItem(SESSION_ROLE_KEY);
+    sessionStorage.removeItem(SESSION_TOKEN_KEY);
     document.getElementById("dashboardShell").style.display = "none";
     document.getElementById("loginScreen").style.display = "flex";
     document.getElementById("portalPinInput").value = "";
@@ -1225,20 +1252,39 @@
       document.getElementById("loginError").textContent = "";
     });
 
-    // Login Submit
-    document.getElementById("loginForm").addEventListener("submit", (e) => {
+    // Login Submit (Server-Side Verified PIN — Zero Client-Exposed Secrets)
+    document.getElementById("loginForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       const pin = document.getElementById("portalPinInput").value.trim();
-      const ownerPin = CONFIG.ownerPin || "1234";
-      const staffPin = CONFIG.staffPin || "0000";
       const err = document.getElementById("loginError");
+      const btn = e.target.querySelector('button[type="submit"]');
+      err.textContent = "";
 
-      if (state.selectedLoginRole === "owner" && pin === ownerPin) {
-        enterDashboard("owner");
-      } else if (state.selectedLoginRole === "staff" && (pin === staffPin || pin === ownerPin)) {
-        enterDashboard("staff");
-      } else {
-        err.textContent = "Invalid PIN for the selected role. Please try again.";
+      if (!pin) {
+        err.textContent = "Please enter your PIN.";
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = "Verifying...";
+      try {
+        const res = await fetch("/api/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ role: state.selectedLoginRole, pin })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          err.textContent = data.error || "Invalid PIN for the selected role.";
+          return;
+        }
+        document.getElementById("portalPinInput").value = "";
+        enterDashboard(data.role, data.token);
+      } catch {
+        err.textContent = "Could not connect to server. Please make sure the server is running.";
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Sign In to Dashboard";
       }
     });
 
@@ -1419,7 +1465,7 @@
       try {
         const res = await fetch("/api/sms/send", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: authHeaders({ "Content-Type": "application/json" }),
           body: JSON.stringify({
             refCode: ref,
             phone: document.getElementById("smsModalPhone").value.trim(),
@@ -1488,7 +1534,7 @@
         ]);
         const res = await fetch("/api/gallery/before-after", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: authHeaders({ "Content-Type": "application/json" }),
           body: JSON.stringify({
             title: document.getElementById("baTitleInput").value.trim(),
             category: document.getElementById("baCategoryInput").value,
@@ -1533,7 +1579,7 @@
         const imageData = await compressImageFileToDataUrl(photoFile);
         const res = await fetch("/api/gallery/showcase", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: authHeaders({ "Content-Type": "application/json" }),
           body: JSON.stringify({
             title: document.getElementById("scTitleInput").value.trim(),
             tag: document.getElementById("scTagInput").value.trim() || "SM City Bicutan Bay",
@@ -1563,7 +1609,8 @@
       if (!window.confirm("Remove this photo from the customer website gallery?")) return;
       try {
         const res = await fetch(`/api/gallery/${encodeURIComponent(type)}/${encodeURIComponent(id)}`, {
-          method: "DELETE"
+          method: "DELETE",
+          headers: authHeaders()
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "Could not delete item.");
@@ -1708,11 +1755,27 @@
   // =========================================================================
   // Initialization
   // =========================================================================
-  function init() {
+  async function init() {
     bindEvents();
-    const savedRole = sessionStorage.getItem(SESSION_ROLE_KEY);
-    if (savedRole === "owner" || savedRole === "staff") {
-      enterDashboard(savedRole);
+    const savedToken = sessionStorage.getItem(SESSION_TOKEN_KEY);
+    if (savedToken) {
+      try {
+        const res = await fetch("/api/auth/me", {
+          cache: "no-store",
+          headers: { Authorization: `Bearer ${savedToken}` }
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data && data.authenticated) {
+            enterDashboard(data.role, savedToken);
+            return;
+          }
+        }
+      } catch {
+        // fall through to login screen
+      }
+      sessionStorage.removeItem(SESSION_TOKEN_KEY);
+      sessionStorage.removeItem(SESSION_ROLE_KEY);
     }
   }
 

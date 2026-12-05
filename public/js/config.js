@@ -33,8 +33,5 @@ window.BAE_CONFIG = {
       "05:30 PM"
     ]
   },
-  // Default Portal PINs (change these before going live!)
-  ownerPin: "1234",
-  staffPin: "0000",
   currency: "₱"
 };
