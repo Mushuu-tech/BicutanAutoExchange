@@ -727,8 +727,8 @@
     const cashTotal = paidBookings
       .filter((b) => (b.paymentMethod || "Cash") === "Cash")
       .reduce((sum, b) => sum + Number(b.estimatedTotal || 0), 0);
-    const digitalTotal = paidBookings
-      .filter((b) => ["GCash", "Maya", "Bank Transfer"].includes(b.paymentMethod))
+    const gcashTotal = paidBookings
+      .filter((b) => b.paymentMethod === "GCash")
       .reduce((sum, b) => sum + Number(b.estimatedTotal || 0), 0);
 
     const homeCount = validBookings.filter((b) => b.serviceLocation === "Home Service").length;
@@ -766,9 +766,9 @@
           <span class="sales-mini-sub">Counter &amp; cash payments</span>
         </div>
         <div class="sales-mini-card">
-          <span class="sales-mini-label">GCash / Maya / Bank</span>
-          <span class="sales-mini-val" style="color: var(--tone-blue);">${formatPeso(digitalTotal)}</span>
-          <span class="sales-mini-sub">Cashless digital payments</span>
+          <span class="sales-mini-label">GCash Collected</span>
+          <span class="sales-mini-val" style="color: var(--tone-blue);">${formatPeso(gcashTotal)}</span>
+          <span class="sales-mini-sub">Cashless GCash payments</span>
         </div>
         <div class="sales-mini-card">
           <span class="sales-mini-label">Unpaid Balance</span>
@@ -1003,8 +1003,6 @@
     const buckets = [
       { key: "Cash", label: "Cash", color: "#22c55e", amount: 0, count: 0 },
       { key: "GCash", label: "GCash", color: "#0284c7", amount: 0, count: 0 },
-      { key: "Maya", label: "Maya", color: "#14b8a6", amount: 0, count: 0 },
-      { key: "Bank Transfer", label: "Bank Transfer", color: "#8b5cf6", amount: 0, count: 0 },
       { key: "Unpaid", label: "Unpaid Balance", color: "#f59e0b", amount: 0, count: 0 }
     ];
     const byKey = Object.fromEntries(buckets.map((b) => [b.key, b]));
@@ -1344,7 +1342,7 @@
       }
     });
     const rows = Object.values(byDate).sort((a, b) => a.date.localeCompare(b.date));
-    const headers = ["Date", "Bookings", "Home Service", "Paid Revenue (PHP)", "Cash (PHP)", "GCash/Maya/Bank (PHP)", "Unpaid Balance (PHP)"];
+    const headers = ["Date", "Bookings", "Home Service", "Paid Revenue (PHP)", "Cash (PHP)", "GCash (PHP)", "Unpaid Balance (PHP)"];
     const csv = [
       headers.join(","),
       ...rows.map((r) => [r.date, r.count, r.home, r.paid, r.cash, r.digital, r.unpaid].join(","))

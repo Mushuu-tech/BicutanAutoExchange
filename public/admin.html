@@ -8,9 +8,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;0,800;1,700;1,800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css?v=20261206m" />
-  <link rel="stylesheet" href="css/admin.css?v=20261206m" />
-  <script src="js/theme.js?v=20261206m"></script>
+  <link rel="stylesheet" href="css/styles.css?v=20261206n" />
+  <link rel="stylesheet" href="css/admin.css?v=20261206n" />
+  <script src="js/theme.js?v=20261206n"></script>
 </head>
 <body class="admin-body">
 
@@ -418,8 +418,6 @@
                     <select class="form-select" id="walkinPaymentMethod">
                       <option value="Cash" selected>Cash</option>
                       <option value="GCash">GCash</option>
-                      <option value="Maya">Maya</option>
-                      <option value="Bank Transfer">Bank Transfer</option>
                     </select>
                   </div>
                 </div>
@@ -494,7 +492,7 @@
               <div class="dashboard-panel-head">
                 <div>
                   <h3 class="dashboard-panel-title">Payment Methods &amp; Collections</h3>
-                  <div style="font-size: 0.76rem; color: var(--text-muted);">Cash vs GCash, Maya, Bank Transfer &amp; Unpaid balance</div>
+                  <div style="font-size: 0.76rem; color: var(--text-muted);">Cash vs GCash &amp; Unpaid balance</div>
                 </div>
               </div>
               <div id="analyticsPaymentDonut"></div>
@@ -916,8 +914,6 @@
           <div class="pay-method-grid" id="payMethodGrid">
             <button type="button" class="pay-method-btn active" data-pay-method="Cash">Cash</button>
             <button type="button" class="pay-method-btn" data-pay-method="GCash">GCash</button>
-            <button type="button" class="pay-method-btn" data-pay-method="Maya">Maya</button>
-            <button type="button" class="pay-method-btn" data-pay-method="Bank Transfer">Bank Transfer</button>
           </div>
           <input type="hidden" id="payModalMethodInput" value="Cash" />
         </div>
@@ -990,9 +986,9 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="js/config.js?v=20261206m"></script>
-  <script src="js/pricing-data.js?v=20261206m"></script>
-  <script src="js/qrcode-gen.js?v=20261206m"></script>
-  <script src="js/admin.js?v=20261206m"></script>
+  <script src="js/config.js?v=20261206n"></script>
+  <script src="js/pricing-data.js?v=20261206n"></script>
+  <script src="js/qrcode-gen.js?v=20261206n"></script>
+  <script src="js/admin.js?v=20261206n"></script>
 </body>
 </html>

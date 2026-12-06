@@ -252,7 +252,7 @@ function ensureDataStore() {
         estimatedTotal: 150,
         status: "Completed",
         paymentStatus: "Paid",
-        paymentMethod: "Maya",
+        paymentMethod: "GCash",
         paidAt: nowIso,
         createdAt: nowIso
       },
@@ -279,7 +279,7 @@ function ensureDataStore() {
         estimatedTotal: 2700,
         status: "Completed",
         paymentStatus: "Paid",
-        paymentMethod: "Bank Transfer",
+        paymentMethod: "Cash",
         paidAt: nowIso,
         createdAt: nowIso
       },
@@ -848,7 +848,7 @@ const server = http.createServer(async (req, res) => {
         }
       }
 
-      const validMethods = ["Cash", "GCash", "Maya", "Bank Transfer"];
+      const validMethods = ["Cash", "GCash"];
       const paymentStatus = isStaffEntry && body.paymentStatus === "Paid" ? "Paid" : "Unpaid";
       const paymentMethod =
         paymentStatus === "Paid" && validMethods.includes(String(body.paymentMethod || ""))
@@ -917,7 +917,7 @@ const server = http.createServer(async (req, res) => {
         const nextPay = body.paymentStatus === "Paid" ? "Paid" : "Unpaid";
         target.paymentStatus = nextPay;
         if (nextPay === "Paid") {
-          const validMethods = ["Cash", "GCash", "Maya", "Bank Transfer"];
+          const validMethods = ["Cash", "GCash"];
           target.paymentMethod = validMethods.includes(String(body.paymentMethod || ""))
             ? String(body.paymentMethod)
             : target.paymentMethod || "Cash";
@@ -927,7 +927,7 @@ const server = http.createServer(async (req, res) => {
           target.paidAt = null;
         }
       } else if (body.paymentMethod !== undefined && target.paymentStatus === "Paid") {
-        const validMethods = ["Cash", "GCash", "Maya", "Bank Transfer"];
+        const validMethods = ["Cash", "GCash"];
         if (validMethods.includes(String(body.paymentMethod))) {
           target.paymentMethod = String(body.paymentMethod);
         }
