@@ -812,15 +812,15 @@
                 <span class="pay-pill ${isPaid ? "paid" : "unpaid"}">
                   ${isPaid ? `✓ Paid${b.paymentMethod ? " • " + escapeHtml(b.paymentMethod) : ""}` : "Unpaid"}
                 </span>
-                <div style="display:flex; gap:4px; flex-wrap:wrap; margin-top:2px;">
-                  <button type="button" class="mini-action-btn" data-record-pay="${escapeHtml(b.refCode)}">${isPaid ? "Edit Pay" : "Mark Paid"}</button>
+                <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:2px;">
+                  <button type="button" class="mini-action-btn ${isPaid ? "" : "pay-cta"}" data-record-pay="${escapeHtml(b.refCode)}">${isPaid ? "Edit Pay" : "Mark Paid"}</button>
                   <button type="button" class="mini-action-btn" data-adjust-price="${escapeHtml(b.refCode)}">Adjust ₱</button>
                 </div>
               </div>
             </td>
             <td>
-              <div style="display:flex; flex-direction:column; gap:6px; align-items:flex-start;">
-                <select class="form-select" style="padding:6px 8px; font-size:0.78rem; min-width:120px;" data-status-ref="${escapeHtml(b.refCode)}">
+              <div class="status-cell-stack">
+                <select class="form-select" data-status-ref="${escapeHtml(b.refCode)}">
                   ${statuses.map((st) => `<option value="${st}" ${b.status === st ? "selected" : ""}>${st}</option>`).join("")}
                 </select>
                 <button type="button" class="mini-action-btn ${b.smsNotified ? "sms-sent" : ""}" data-sms-ping="${escapeHtml(b.refCode)}">
@@ -928,15 +928,15 @@
                 <span class="pay-pill ${b.paymentStatus === "Paid" ? "paid" : "unpaid"}">
                   ${b.paymentStatus === "Paid" ? `✓ Paid${b.paymentMethod ? " • " + escapeHtml(b.paymentMethod) : ""}` : "Unpaid"}
                 </span>
-                <div style="display:flex; gap:4px; flex-wrap:wrap; margin-top:2px;">
-                  <button type="button" class="mini-action-btn" data-record-pay="${escapeHtml(b.refCode)}">${b.paymentStatus === "Paid" ? "Edit Pay" : "Mark Paid"}</button>
+                <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:2px;">
+                  <button type="button" class="mini-action-btn ${b.paymentStatus === "Paid" ? "" : "pay-cta"}" data-record-pay="${escapeHtml(b.refCode)}">${b.paymentStatus === "Paid" ? "Edit Pay" : "Mark Paid"}</button>
                   <button type="button" class="mini-action-btn" data-adjust-price="${escapeHtml(b.refCode)}">Adjust ₱</button>
                 </div>
               </div>
             </td>
             <td>
-              <div style="display:flex; flex-direction:column; gap:6px; align-items:flex-start;">
-                <select class="form-select" style="padding:6px 8px; font-size:0.78rem; min-width:125px;" data-status-ref="${escapeHtml(b.refCode)}">
+              <div class="status-cell-stack">
+                <select class="form-select" data-status-ref="${escapeHtml(b.refCode)}">
                   ${statuses.map((st) => `<option value="${st}" ${b.status === st ? "selected" : ""}>${st}</option>`).join("")}
                 </select>
                 <button type="button" class="mini-action-btn ${b.smsNotified ? "sms-sent" : ""}" data-sms-ping="${escapeHtml(b.refCode)}">
