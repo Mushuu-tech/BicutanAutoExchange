@@ -12,13 +12,30 @@ const os = require("os");
 const path = require("path");
 const { URL } = require("url");
 
+function stripEnvQuotes(val) {
+  return String(val || "").trim().replace(/^["']+|["']+$/g, "").trim();
+}
+
+function normalizeSupabaseOrigin(rawUrl) {
+  const cleaned = stripEnvQuotes(rawUrl);
+  if (!cleaned) return "";
+  try {
+    return new URL(cleaned).origin;
+  } catch {
+    return cleaned.replace(/\/rest\/v1.*$/i, "").replace(/\/+$/, "");
+  }
+}
+
 const PORT = Number(process.env.PORT) || 3000;
-const OWNER_PIN = String(process.env.OWNER_PIN || "842906").trim();
-const SEED_SAMPLE_DATA = String(process.env.SEED_SAMPLE_DATA ?? "true").trim().toLowerCase() !== "false";
-const SUPABASE_URL = String(process.env.SUPABASE_URL || "").trim().replace(/\/+$/, "");
-const SUPABASE_SERVICE_ROLE_KEY = String(process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
-const SUPABASE_TABLE = String(process.env.SUPABASE_TABLE || "bae_store").trim();
-const SUPABASE_STORAGE_BUCKET = String(process.env.SUPABASE_STORAGE_BUCKET || "bae-gallery").trim();
+const OWNER_PIN = stripEnvQuotes(process.env.OWNER_PIN || "842906");
+const SEED_SAMPLE_DATA = stripEnvQuotes(process.env.SEED_SAMPLE_DATA ?? "true").toLowerCase() !== "false";
+const SUPABASE_URL = normalizeSupabaseOrigin(process.env.SUPABASE_URL);
+const SUPABASE_SERVICE_ROLE_KEY = stripEnvQuotes(process.env.SUPABASE_SERVICE_ROLE_KEY);
+const SUPABASE_TABLE = stripEnvQuotes(process.env.SUPABASE_TABLE || "bae_store")
+  .replace(/^\/+|\/+$/g, "")
+  .replace(/^public\./i, "") || "bae_store";
+const SUPABASE_STORAGE_BUCKET = stripEnvQuotes(process.env.SUPABASE_STORAGE_BUCKET || "bae-gallery")
+  .replace(/^\/+|\/+$/g, "") || "bae-gallery";
 const SUPABASE_ENABLED = Boolean(SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY);
 let supabaseConnected = false;
 const supabaseSyncQueues = new Map();
