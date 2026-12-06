@@ -381,8 +381,19 @@
 .price-cell-admin {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
+  gap: 7px;
+  min-width: 195px;
+}
+
+.price-pay-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.price-pay-row .mini-action-btn {
+  min-width: 94px;
 }
 
 .mini-action-btn {

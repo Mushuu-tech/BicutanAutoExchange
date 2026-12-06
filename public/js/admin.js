@@ -808,13 +808,15 @@
             </td>
             <td>
               <div class="price-cell-admin">
-                <strong>${formatPeso(b.estimatedTotal)}</strong>
-                <span class="pay-pill ${isPaid ? "paid" : "unpaid"}">
-                  ${isPaid ? `✓ Paid${b.paymentMethod ? " • " + escapeHtml(b.paymentMethod) : ""}` : "Unpaid"}
-                </span>
-                <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:2px;">
-                  <button type="button" class="mini-action-btn ${isPaid ? "" : "pay-cta"}" data-record-pay="${escapeHtml(b.refCode)}">${isPaid ? "Edit Pay" : "Mark Paid"}</button>
+                <div class="price-pay-row">
+                  <strong>${formatPeso(b.estimatedTotal)}</strong>
                   <button type="button" class="mini-action-btn" data-adjust-price="${escapeHtml(b.refCode)}">Adjust ₱</button>
+                </div>
+                <div class="price-pay-row">
+                  <span class="pay-pill ${isPaid ? "paid" : "unpaid"}">
+                    ${isPaid ? `✓ Paid${b.paymentMethod ? " • " + escapeHtml(b.paymentMethod) : ""}` : "Unpaid"}
+                  </span>
+                  <button type="button" class="mini-action-btn ${isPaid ? "" : "pay-cta"}" data-record-pay="${escapeHtml(b.refCode)}">${isPaid ? "Edit Pay" : "Mark Paid"}</button>
                 </div>
               </div>
             </td>
@@ -923,14 +925,18 @@
             </td>
             <td>
               <div class="price-cell-admin">
-                <strong>${formatPeso(b.estimatedTotal)}</strong>
-                ${b.priceAdjusted ? `<span style="font-size:0.7rem; color:var(--tone-amber);">Adjusted</span>` : ""}
-                <span class="pay-pill ${b.paymentStatus === "Paid" ? "paid" : "unpaid"}">
-                  ${b.paymentStatus === "Paid" ? `✓ Paid${b.paymentMethod ? " • " + escapeHtml(b.paymentMethod) : ""}` : "Unpaid"}
-                </span>
-                <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:2px;">
-                  <button type="button" class="mini-action-btn ${b.paymentStatus === "Paid" ? "" : "pay-cta"}" data-record-pay="${escapeHtml(b.refCode)}">${b.paymentStatus === "Paid" ? "Edit Pay" : "Mark Paid"}</button>
+                <div class="price-pay-row">
+                  <div style="display:flex; flex-direction:column;">
+                    <strong>${formatPeso(b.estimatedTotal)}</strong>
+                    ${b.priceAdjusted ? `<span style="font-size:0.68rem; color:var(--tone-amber);">Adjusted</span>` : ""}
+                  </div>
                   <button type="button" class="mini-action-btn" data-adjust-price="${escapeHtml(b.refCode)}">Adjust ₱</button>
+                </div>
+                <div class="price-pay-row">
+                  <span class="pay-pill ${b.paymentStatus === "Paid" ? "paid" : "unpaid"}">
+                    ${b.paymentStatus === "Paid" ? `✓ Paid${b.paymentMethod ? " • " + escapeHtml(b.paymentMethod) : ""}` : "Unpaid"}
+                  </span>
+                  <button type="button" class="mini-action-btn ${b.paymentStatus === "Paid" ? "" : "pay-cta"}" data-record-pay="${escapeHtml(b.refCode)}">${b.paymentStatus === "Paid" ? "Edit Pay" : "Mark Paid"}</button>
                 </div>
               </div>
             </td>
