@@ -8,9 +8,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;0,800;1,700;1,800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css?v=20261206l" />
-  <link rel="stylesheet" href="css/admin.css?v=20261206l" />
-  <script src="js/theme.js?v=20261206l"></script>
+  <link rel="stylesheet" href="css/styles.css?v=20261206m" />
+  <link rel="stylesheet" href="css/admin.css?v=20261206m" />
+  <script src="js/theme.js?v=20261206m"></script>
 </head>
 <body class="admin-body">
 
@@ -110,6 +110,12 @@
             </svg>
             Walk-In Entry
           </button>
+          <button type="button" class="sidebar-link" data-view="analytics">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>
+            </svg>
+            Analytics &amp; Reports
+          </button>
           <button type="button" class="sidebar-link" data-view="feedbacks">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
@@ -196,6 +202,25 @@
         <section class="admin-view active" id="view-overview">
           <div class="kpi-grid-5" id="overviewKpis"></div>
           <div class="sales-breakdown-grid" id="overviewSalesBreakdown"></div>
+
+          <!-- Compact Overview Visual Charts (2 Mini Graphs) -->
+          <div class="charts-grid-2" style="margin-bottom: 20px;">
+            <div class="dashboard-panel" style="margin-bottom: 0;">
+              <div class="dashboard-panel-head">
+                <h3 class="dashboard-panel-title">Payment Collection Split</h3>
+                <button type="button" class="btn btn-ghost btn-sm" data-jump-view="analytics">Full Analytics →</button>
+              </div>
+              <div id="overviewPaymentDonut"></div>
+            </div>
+
+            <div class="dashboard-panel" style="margin-bottom: 0;">
+              <div class="dashboard-panel-head">
+                <h3 class="dashboard-panel-title">Top Availed Services</h3>
+                <button type="button" class="btn btn-ghost btn-sm" data-jump-view="analytics">View Report →</button>
+              </div>
+              <div id="overviewTopServicesChart"></div>
+            </div>
+          </div>
 
           <div class="overview-split">
             <div class="dashboard-panel">
@@ -419,6 +444,99 @@
               <div id="walkinServicePicker"></div>
             </div>
           </form>
+        </section>
+
+        <!-- ==================== VIEW 2C: ANALYTICS & REPORTS ==================== -->
+        <section class="admin-view" id="view-analytics">
+          <div class="price-editor-banner">
+            <div>
+              <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                <strong style="font-size: 1rem;">Business Analytics &amp; Sales Performance</strong>
+                <span class="status-badge status-completed">Live Auto-Synced Charts</span>
+              </div>
+              <p style="font-size: 0.84rem; color: var(--text-muted); margin-top: 4px;">
+                Track daily collected revenue, payment channels, top-performing services, vehicle size mix, and In-Shop vs Home Service share.
+              </p>
+            </div>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+              <select class="form-select" id="analyticsRangeFilter" style="width: auto; min-width: 155px; padding: 8px 12px; font-size: 0.84rem;">
+                <option value="all" selected>All Bookings</option>
+                <option value="7d">Last 7 Days</option>
+                <option value="30d">Last 30 Days</option>
+                <option value="today">Today Only</option>
+              </select>
+              <button type="button" class="btn btn-outline btn-sm" id="exportAnalyticsCsvBtn">Export Summary CSV</button>
+              <button type="button" class="btn btn-primary btn-sm" id="printAnalyticsBtn">Print Report</button>
+            </div>
+          </div>
+
+          <div class="admin-kpis" id="analyticsKpis"></div>
+
+          <!-- 4 Full Interactive Business Graphs -->
+          <div class="charts-grid-2" style="margin-bottom: 20px;">
+            <!-- Graph 1: Daily Revenue Trend -->
+            <div class="dashboard-panel" style="margin-bottom: 0;">
+              <div class="dashboard-panel-head">
+                <div>
+                  <h3 class="dashboard-panel-title">Daily Revenue Trend</h3>
+                  <div style="font-size: 0.76rem; color: var(--text-muted);">Paid collected sales vs unpaid booking value by date</div>
+                </div>
+                <div class="chart-legend-inline">
+                  <span><i class="legend-dot" style="background: #22c55e;"></i>Paid</span>
+                  <span><i class="legend-dot" style="background: #f59e0b;"></i>Unpaid</span>
+                </div>
+              </div>
+              <div id="analyticsRevenueTrendChart"></div>
+            </div>
+
+            <!-- Graph 2: Payment Method Breakdown -->
+            <div class="dashboard-panel" style="margin-bottom: 0;">
+              <div class="dashboard-panel-head">
+                <div>
+                  <h3 class="dashboard-panel-title">Payment Methods &amp; Collections</h3>
+                  <div style="font-size: 0.76rem; color: var(--text-muted);">Cash vs GCash, Maya, Bank Transfer &amp; Unpaid balance</div>
+                </div>
+              </div>
+              <div id="analyticsPaymentDonut"></div>
+            </div>
+
+            <!-- Graph 3: Top Services by Revenue / Count -->
+            <div class="dashboard-panel" style="margin-bottom: 0;">
+              <div class="dashboard-panel-head">
+                <div>
+                  <h3 class="dashboard-panel-title">Top Services Performance</h3>
+                  <div style="font-size: 0.76rem; color: var(--text-muted);">Highest earning &amp; most requested services</div>
+                </div>
+                <div class="chart-mode-pills" id="analyticsServiceSort">
+                  <button type="button" class="chart-pill-btn active" data-svc-sort="revenue">By Revenue</button>
+                  <button type="button" class="chart-pill-btn" data-svc-sort="count">By Count</button>
+                </div>
+              </div>
+              <div id="analyticsTopServicesChart"></div>
+            </div>
+
+            <!-- Graph 4: Vehicle Size & Service Mode Mix -->
+            <div class="dashboard-panel" style="margin-bottom: 0;">
+              <div class="dashboard-panel-head">
+                <div>
+                  <h3 class="dashboard-panel-title">Vehicle Sizes &amp; Service Mode</h3>
+                  <div style="font-size: 0.76rem; color: var(--text-muted);">In-Shop Bay vs Home Service &amp; vehicle distribution</div>
+                </div>
+              </div>
+              <div id="analyticsVehicleMixChart"></div>
+            </div>
+          </div>
+
+          <!-- Full-Width Booking Status Pipeline Bar -->
+          <div class="dashboard-panel">
+            <div class="dashboard-panel-head">
+              <div>
+                <h3 class="dashboard-panel-title">Booking Status Distribution</h3>
+                <div style="font-size: 0.76rem; color: var(--text-muted);">Live breakdown across all workflow stages</div>
+              </div>
+            </div>
+            <div id="analyticsStatusFunnel"></div>
+          </div>
         </section>
 
         <!-- ==================== VIEW 3: CUSTOMER FEEDBACKS ==================== -->
@@ -872,9 +990,9 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="js/config.js?v=20261206l"></script>
-  <script src="js/pricing-data.js?v=20261206l"></script>
-  <script src="js/qrcode-gen.js?v=20261206l"></script>
-  <script src="js/admin.js?v=20261206l"></script>
+  <script src="js/config.js?v=20261206m"></script>
+  <script src="js/pricing-data.js?v=20261206m"></script>
+  <script src="js/qrcode-gen.js?v=20261206m"></script>
+  <script src="js/admin.js?v=20261206m"></script>
 </body>
 </html>

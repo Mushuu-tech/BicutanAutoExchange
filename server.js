@@ -62,6 +62,8 @@ function ensureDataStore() {
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
     };
     const today = isoDateOffset(0);
+    const yesterday = isoDateOffset(-1);
+    const twoDaysAgo = isoDateOffset(-2);
     const tomorrow = isoDateOffset(1);
     const nowIso = new Date().toISOString();
 
@@ -236,7 +238,7 @@ function ensureDataStore() {
         vehicleSizeId: "motorcycle",
         vehicleSizeLabel: "Motorcycle / Big Bike",
         vehicleModel: "Kawasaki Ninja 400 • 918 MRL",
-        date: today,
+        date: twoDaysAgo,
         timeSlot: "09:00 AM",
         serviceLocation: "In-Shop",
         serviceAddress: "",
@@ -262,7 +264,7 @@ function ensureDataStore() {
         vehicleSizeId: "largeA",
         vehicleSizeLabel: "Large - A Subcompact SUV (L-A)",
         vehicleModel: "Honda HR-V • NFP 2045",
-        date: today,
+        date: yesterday,
         timeSlot: "11:00 AM",
         serviceLocation: "In-Shop",
         serviceAddress: "",

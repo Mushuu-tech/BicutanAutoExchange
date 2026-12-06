@@ -17,6 +17,7 @@
     overview: "Operations Overview",
     bookings: "Bookings & Bay Queue",
     walkin: "Walk-In Customer Entry",
+    analytics: "Analytics & Sales Reports",
     feedbacks: "Customer Feedbacks",
     qr: "Feedback QR Code",
     prices: "Pricing & Rates Management",
@@ -56,7 +57,9 @@
     pollerInitialized: false,
     pollTimerId: null,
     unreadBookingCount: 0,
-    alertSoundEnabled: localStorage.getItem("bae_alert_sound") !== "off"
+    alertSoundEnabled: localStorage.getItem("bae_alert_sound") !== "off",
+    analyticsRange: "all",
+    analyticsServiceSort: "revenue"
   };
 
   // =========================================================================
@@ -618,6 +621,7 @@
           state.bookings = latestList;
           renderOverview();
           renderBookingsTable();
+          renderAnalyticsView();
           if (state.activeView !== "bookings") {
             state.unreadBookingCount += incoming.length;
             updateUnreadBadge();
@@ -675,6 +679,7 @@
 
     renderOverview();
     renderBookingsTable();
+    renderAnalyticsView();
     renderWalkinSection();
     renderFeedbacksView();
     renderPriceReference();
@@ -776,6 +781,10 @@
           <span class="sales-mini-sub">${shopCount} In-Shop • ${homeCount} Home Service</span>
         </div>`;
     }
+
+    // Overview 2 Mini Graphs
+    renderPaymentDonutChart("overviewPaymentDonut", validBookings);
+    renderTopServicesChart("overviewTopServicesChart", validBookings, "count", 5);
 
     const queueBody = document.getElementById("overviewQueueBody");
     const statuses = ["Pending", "Confirmed", "In Bay", "Ready", "Completed", "Cancelled"];
@@ -956,6 +965,399 @@
           </tr>`;
       })
       .join("");
+  }
+
+  // =========================================================================
+  // Business Analytics & Live SVG Charts Engine (Zero Dependencies)
+  // =========================================================================
+  function formatCompactPeso(amount) {
+    const n = Number(amount || 0);
+    if (n >= 1000) return `₱${(n / 1000).toFixed(n % 1000 === 0 ? 0 : 1)}k`;
+    return `₱${Math.round(n)}`;
+  }
+
+  function formatShortDate(iso) {
+    if (!iso) return "";
+    const parts = String(iso).split("-");
+    if (parts.length !== 3) return iso;
+    const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+    return d.toLocaleDateString("en-PH", { month: "short", day: "numeric" });
+  }
+
+  function getAnalyticsBookings() {
+    const range = state.analyticsRange || "all";
+    const today = todayIsoDate();
+    if (range === "all") return state.bookings;
+    if (range === "today") return state.bookings.filter((b) => b.date === today);
+    const days = range === "7d" ? 7 : 30;
+    const cutoff = new Date();
+    cutoff.setDate(cutoff.getDate() - days);
+    const cutoffIso = `${cutoff.getFullYear()}-${String(cutoff.getMonth() + 1).padStart(2, "0")}-${String(cutoff.getDate()).padStart(2, "0")}`;
+    return state.bookings.filter((b) => (b.date || "") >= cutoffIso);
+  }
+
+  function renderPaymentDonutChart(containerId, validBookings) {
+    const el = document.getElementById(containerId);
+    if (!el) return;
+
+    const buckets = [
+      { key: "Cash", label: "Cash", color: "#22c55e", amount: 0, count: 0 },
+      { key: "GCash", label: "GCash", color: "#0284c7", amount: 0, count: 0 },
+      { key: "Maya", label: "Maya", color: "#14b8a6", amount: 0, count: 0 },
+      { key: "Bank Transfer", label: "Bank Transfer", color: "#8b5cf6", amount: 0, count: 0 },
+      { key: "Unpaid", label: "Unpaid Balance", color: "#f59e0b", amount: 0, count: 0 }
+    ];
+    const byKey = Object.fromEntries(buckets.map((b) => [b.key, b]));
+
+    validBookings.forEach((b) => {
+      const amt = Number(b.estimatedTotal || 0);
+      if (b.paymentStatus === "Paid") {
+        const m = byKey[b.paymentMethod] ? b.paymentMethod : "Cash";
+        byKey[m].amount += amt;
+        byKey[m].count += 1;
+      } else {
+        byKey.Unpaid.amount += amt;
+        byKey.Unpaid.count += 1;
+      }
+    });
+
+    const grandTotal = buckets.reduce((s, x) => s + x.amount, 0);
+    const paidTotal = buckets.filter((x) => x.key !== "Unpaid").reduce((s, x) => s + x.amount, 0);
+
+    if (!grandTotal) {
+      el.innerHTML = `<div style="color:var(--text-muted); font-size:0.86rem; text-align:center; padding:26px;">No revenue data in this range yet.</div>`;
+      return;
+    }
+
+    const r = 62;
+    const circ = 2 * Math.PI * r;
+    let offset = 0;
+    const segments = buckets
+      .filter((b) => b.amount > 0)
+      .map((b) => {
+        const frac = b.amount / grandTotal;
+        const dash = Math.max(2, frac * circ);
+        const seg = `<circle cx="82" cy="82" r="${r}" fill="none" stroke="${b.color}" stroke-width="20"
+          stroke-dasharray="${dash.toFixed(2)} ${circ.toFixed(2)}"
+          stroke-dashoffset="${(-offset).toFixed(2)}" />`;
+        offset += dash;
+        return seg;
+      })
+      .join("");
+
+    const legendHtml = buckets
+      .map((b) => {
+        const pct = grandTotal ? Math.round((b.amount / grandTotal) * 100) : 0;
+        return `
+          <div class="donut-legend-row">
+            <div class="donut-legend-left">
+              <i class="legend-dot" style="background:${b.color};"></i>
+              <span>${escapeHtml(b.label)} (${b.count})</span>
+            </div>
+            <div class="donut-legend-right">
+              <span>${formatPeso(b.amount)}</span>
+              <span class="donut-legend-pct">${pct}%</span>
+            </div>
+          </div>`;
+      })
+      .join("");
+
+    el.innerHTML = `
+      <div class="donut-chart-layout">
+        <div class="donut-svg-wrap">
+          <svg viewBox="0 0 164 164" aria-label="Payment collection chart">
+            <circle cx="82" cy="82" r="${r}" fill="none" stroke="var(--bg-secondary)" stroke-width="20" />
+            ${segments}
+          </svg>
+          <div class="donut-center">
+            <div class="donut-center-val">${formatCompactPeso(paidTotal)}</div>
+            <div class="donut-center-sub">Paid Total</div>
+          </div>
+        </div>
+        <div class="donut-legend-list">${legendHtml}</div>
+      </div>`;
+  }
+
+  function renderTopServicesChart(containerId, validBookings, sortBy = "revenue", limit = 7) {
+    const el = document.getElementById(containerId);
+    if (!el) return;
+
+    const map = {};
+    validBookings.forEach((b) => {
+      (b.services || []).forEach((s) => {
+        const name = String(s.name || "Other Service").replace(/\s*\(\d+\s*Panels?\)/i, "").trim();
+        if (!map[name]) map[name] = { name, count: 0, revenue: 0 };
+        map[name].count += 1;
+        map[name].revenue += Number(s.price || 0);
+      });
+    });
+
+    const sorted = Object.values(map)
+      .sort((a, b) => (sortBy === "count" ? b.count - a.count || b.revenue - a.revenue : b.revenue - a.revenue || b.count - a.count))
+      .slice(0, limit);
+
+    if (!sorted.length) {
+      el.innerHTML = `<div style="color:var(--text-muted); font-size:0.86rem; text-align:center; padding:26px;">No service records in this range yet.</div>`;
+      return;
+    }
+
+    const maxVal = Math.max(1, ...sorted.map((x) => (sortBy === "count" ? x.count : x.revenue)));
+    el.innerHTML = `
+      <div class="hbar-list">
+        ${sorted
+          .map((item) => {
+            const val = sortBy === "count" ? item.count : item.revenue;
+            const pct = Math.max(8, Math.round((val / maxVal) * 100));
+            const labelRight =
+              sortBy === "count"
+                ? `${item.count} ${item.count === 1 ? "job" : "jobs"} • ${formatPeso(item.revenue)}`
+                : `${formatPeso(item.revenue)} (${item.count})`;
+            return `
+              <div class="hbar-item">
+                <div class="hbar-top">
+                  <span class="hbar-label">${escapeHtml(item.name)}</span>
+                  <span class="hbar-val">${labelRight}</span>
+                </div>
+                <div class="hbar-track">
+                  <div class="hbar-fill" style="width:${pct}%;"></div>
+                </div>
+              </div>`;
+          })
+          .join("")}
+      </div>`;
+  }
+
+  function renderRevenueTrendChart(containerId, validBookings) {
+    const el = document.getElementById(containerId);
+    if (!el) return;
+
+    const byDate = {};
+    validBookings.forEach((b) => {
+      const d = b.date || todayIsoDate();
+      if (!byDate[d]) byDate[d] = { date: d, paid: 0, unpaid: 0, count: 0 };
+      byDate[d].count += 1;
+      if (b.paymentStatus === "Paid") byDate[d].paid += Number(b.estimatedTotal || 0);
+      else byDate[d].unpaid += Number(b.estimatedTotal || 0);
+    });
+
+    const dates = Object.values(byDate)
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .slice(-7);
+
+    if (!dates.length) {
+      el.innerHTML = `<div style="color:var(--text-muted); font-size:0.86rem; text-align:center; padding:32px;">No booking dates found in this range.</div>`;
+      return;
+    }
+
+    const maxAmount = Math.max(500, ...dates.map((d) => Math.max(d.paid, d.unpaid)));
+    el.innerHTML = `
+      <div class="vbar-chart" style="grid-template-columns: repeat(${dates.length}, minmax(0, 1fr));">
+        ${dates
+          .map((d) => {
+            const paidPct = d.paid > 0 ? Math.max(6, Math.round((d.paid / maxAmount) * 100)) : 2;
+            const unpaidPct = d.unpaid > 0 ? Math.max(6, Math.round((d.unpaid / maxAmount) * 100)) : 2;
+            const totalDay = d.paid + d.unpaid;
+            return `
+              <div class="vbar-col" title="${escapeHtml(d.date)}: Paid ${formatPeso(d.paid)} | Unpaid ${formatPeso(d.unpaid)} (${d.count} bookings)">
+                <span class="vbar-top-val">${formatCompactPeso(totalDay)}</span>
+                <div class="vbar-bars-pair">
+                  <div class="vbar-bar paid" style="height:${paidPct}%; opacity:${d.paid > 0 ? 1 : 0.2};"></div>
+                  <div class="vbar-bar unpaid" style="height:${unpaidPct}%; opacity:${d.unpaid > 0 ? 1 : 0.2};"></div>
+                </div>
+                <span class="vbar-date">${escapeHtml(formatShortDate(d.date))}</span>
+              </div>`;
+          })
+          .join("")}
+      </div>`;
+  }
+
+  function renderVehicleMixChart(containerId, validBookings) {
+    const el = document.getElementById(containerId);
+    if (!el) return;
+
+    const total = validBookings.length;
+    if (!total) {
+      el.innerHTML = `<div style="color:var(--text-muted); font-size:0.86rem; text-align:center; padding:26px;">No vehicle data in this range yet.</div>`;
+      return;
+    }
+
+    const inShop = validBookings.filter((b) => b.serviceLocation !== "Home Service").length;
+    const homeStd = validBookings.filter((b) => b.serviceLocation === "Home Service" && b.homeWashType !== "Waterless Car Wash").length;
+    const homeWl = validBookings.filter((b) => b.serviceLocation === "Home Service" && b.homeWashType === "Waterless Car Wash").length;
+
+    const sizeMap = {};
+    validBookings.forEach((b) => {
+      const lbl = String(b.vehicleSizeLabel || "Other").replace(/\s*\([^)]+\)\s*$/, "").trim();
+      sizeMap[lbl] = (sizeMap[lbl] || 0) + 1;
+    });
+    const sizes = Object.entries(sizeMap).sort((a, b) => b[1] - a[1]);
+    const maxSize = Math.max(1, ...sizes.map((s) => s[1]));
+
+    const modeSegs = [
+      { label: "In-Shop Bay", count: inShop, color: "#e11d48" },
+      { label: "Home (Standard)", count: homeStd, color: "#0284c7" },
+      { label: "Home (Waterless)", count: homeWl, color: "#22c55e" }
+    ];
+
+    el.innerHTML = `
+      <div style="margin-bottom: 16px;">
+        <div style="font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); margin-bottom: 8px;">
+          Service Mode Split
+        </div>
+        <div class="stacked-bar-track">
+          ${modeSegs
+            .filter((s) => s.count > 0)
+            .map((s) => `<div class="stacked-bar-seg" style="width:${((s.count / total) * 100).toFixed(1)}%; background:${s.color};" title="${s.label}: ${s.count}"></div>`)
+            .join("")}
+        </div>
+        <div class="chart-legend-inline" style="flex-wrap: wrap;">
+          ${modeSegs
+            .map((s) => `<span><i class="legend-dot" style="background:${s.color};"></i>${s.label}: <strong>${s.count}</strong></span>`)
+            .join("")}
+        </div>
+      </div>
+
+      <div style="font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); margin-bottom: 8px;">
+        Bookings by Vehicle Size
+      </div>
+      <div class="hbar-list">
+        ${sizes
+          .map(([label, cnt]) => {
+            const pct = Math.max(10, Math.round((cnt / maxSize) * 100));
+            return `
+              <div class="hbar-item">
+                <div class="hbar-top">
+                  <span class="hbar-label">${escapeHtml(label)}</span>
+                  <span class="hbar-val">${cnt} (${Math.round((cnt / total) * 100)}%)</span>
+                </div>
+                <div class="hbar-track">
+                  <div class="hbar-fill blue" style="width:${pct}%;"></div>
+                </div>
+              </div>`;
+          })
+          .join("")}
+      </div>`;
+  }
+
+  function renderStatusFunnel(containerId, allRangeBookings) {
+    const el = document.getElementById(containerId);
+    if (!el) return;
+    const total = allRangeBookings.length;
+    if (!total) {
+      el.innerHTML = `<div style="color:var(--text-muted); font-size:0.86rem; text-align:center; padding:18px;">No bookings in this range.</div>`;
+      return;
+    }
+
+    const stages = [
+      { key: "Pending", color: "#f59e0b" },
+      { key: "Confirmed", color: "#38bdf8" },
+      { key: "In Bay", color: "#e11d48" },
+      { key: "Ready", color: "#a855f7" },
+      { key: "Completed", color: "#22c55e" },
+      { key: "Cancelled", color: "#64748b" }
+    ];
+
+    const counts = stages.map((st) => ({
+      ...st,
+      count: allRangeBookings.filter((b) => b.status === st.key).length
+    }));
+
+    el.innerHTML = `
+      <div class="stacked-bar-track" style="height: 20px;">
+        ${counts
+          .filter((c) => c.count > 0)
+          .map((c) => `<div class="stacked-bar-seg" style="width:${((c.count / total) * 100).toFixed(1)}%; background:${c.color};" title="${c.key}: ${c.count}"></div>`)
+          .join("")}
+      </div>
+      <div class="status-funnel-legend">
+        ${counts
+          .map(
+            (c) => `
+            <div class="status-funnel-pill">
+              <span style="display:inline-flex; align-items:center; gap:7px; color:var(--text-secondary); font-weight:600;">
+                <i class="legend-dot" style="background:${c.color};"></i>${c.key}
+              </span>
+              <strong>${c.count} <small style="color:var(--text-muted); font-weight:600;">(${Math.round((c.count / total) * 100)}%)</small></strong>
+            </div>`
+          )
+          .join("")}
+      </div>`;
+  }
+
+  function renderAnalyticsView() {
+    const rangeBookings = getAnalyticsBookings();
+    const valid = rangeBookings.filter((b) => b.status !== "Cancelled");
+    const paid = valid.filter((b) => b.paymentStatus === "Paid");
+    const paidTotal = paid.reduce((s, b) => s + Number(b.estimatedTotal || 0), 0);
+    const grossTotal = valid.reduce((s, b) => s + Number(b.estimatedTotal || 0), 0);
+    const avgTicket = valid.length ? Math.round(grossTotal / valid.length) : 0;
+    const homeCount = valid.filter((b) => b.serviceLocation === "Home Service").length;
+    const homePct = valid.length ? Math.round((homeCount / valid.length) * 100) : 0;
+
+    const kpisEl = document.getElementById("analyticsKpis");
+    if (kpisEl) {
+      kpisEl.innerHTML = `
+        <div class="kpi-card">
+          <div class="kpi-val" style="color: var(--tone-green);">${formatPeso(paidTotal)}</div>
+          <div class="kpi-label">Collected Revenue (${paid.length} paid)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-val" style="color: var(--tone-blue);">${valid.length}</div>
+          <div class="kpi-label">Active / Completed Bookings</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-val" style="color: var(--tone-amber);">${formatPeso(avgTicket)}</div>
+          <div class="kpi-label">Average Ticket Value</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-val" style="color: var(--tone-rose);">${homePct}%</div>
+          <div class="kpi-label">Home Service Share (${homeCount} jobs)</div>
+        </div>`;
+    }
+
+    renderRevenueTrendChart("analyticsRevenueTrendChart", valid);
+    renderPaymentDonutChart("analyticsPaymentDonut", valid);
+    renderTopServicesChart("analyticsTopServicesChart", valid, state.analyticsServiceSort, 8);
+    renderVehicleMixChart("analyticsVehicleMixChart", valid);
+    renderStatusFunnel("analyticsStatusFunnel", rangeBookings);
+  }
+
+  function exportAnalyticsSummaryCsv() {
+    const valid = getAnalyticsBookings().filter((b) => b.status !== "Cancelled");
+    if (!valid.length) {
+      showToast("No analytics data to export.");
+      return;
+    }
+    const byDate = {};
+    valid.forEach((b) => {
+      const d = b.date || todayIsoDate();
+      if (!byDate[d]) byDate[d] = { date: d, count: 0, paid: 0, unpaid: 0, cash: 0, digital: 0, home: 0 };
+      byDate[d].count += 1;
+      if (b.serviceLocation === "Home Service") byDate[d].home += 1;
+      const amt = Number(b.estimatedTotal || 0);
+      if (b.paymentStatus === "Paid") {
+        byDate[d].paid += amt;
+        if ((b.paymentMethod || "Cash") === "Cash") byDate[d].cash += amt;
+        else byDate[d].digital += amt;
+      } else {
+        byDate[d].unpaid += amt;
+      }
+    });
+    const rows = Object.values(byDate).sort((a, b) => a.date.localeCompare(b.date));
+    const headers = ["Date", "Bookings", "Home Service", "Paid Revenue (PHP)", "Cash (PHP)", "GCash/Maya/Bank (PHP)", "Unpaid Balance (PHP)"];
+    const csv = [
+      headers.join(","),
+      ...rows.map((r) => [r.date, r.count, r.home, r.paid, r.cash, r.digital, r.unpaid].join(","))
+    ].join("\n");
+
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `bicutan-auto-exchange-sales-summary-${todayIsoDate()}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast("Sales summary CSV exported!");
   }
 
   function renderFeedbacksView() {
@@ -1927,6 +2329,25 @@
       if (banner) banner.style.display = "none";
     });
 
+    // Analytics Range, Service Sort Toggle, Print & CSV Export
+    document.getElementById("analyticsRangeFilter")?.addEventListener("change", (e) => {
+      state.analyticsRange = e.target.value;
+      renderAnalyticsView();
+    });
+
+    document.getElementById("analyticsServiceSort")?.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-svc-sort]");
+      if (!btn) return;
+      state.analyticsServiceSort = btn.dataset.svcSort;
+      document.querySelectorAll("#analyticsServiceSort [data-svc-sort]").forEach((b) => {
+        b.classList.toggle("active", b.dataset.svcSort === state.analyticsServiceSort);
+      });
+      renderAnalyticsView();
+    });
+
+    document.getElementById("exportAnalyticsCsvBtn")?.addEventListener("click", exportAnalyticsSummaryCsv);
+    document.getElementById("printAnalyticsBtn")?.addEventListener("click", () => window.print());
+
     // Owner Bay Slot Capacity Selector
     document.getElementById("slotCapacitySelect")?.addEventListener("change", (e) => {
       saveShopSettings(e.target.value);
@@ -1998,6 +2419,7 @@
       document.getElementById("paymentModal").classList.remove("open");
       renderOverview();
       renderBookingsTable();
+      renderAnalyticsView();
       showToast(
         paymentStatus === "Paid"
           ? `${ref} marked Paid (${paymentMethod})${alsoComplete ? " & Completed" : ""}!`
@@ -2156,6 +2578,7 @@
       }
       renderOverview();
       renderBookingsTable();
+      renderAnalyticsView();
 
       if (nextStatus === "Ready" && item) {
         if (result && result.smsResult && result.smsResult.sent) {
@@ -2213,6 +2636,7 @@
       document.getElementById("priceAdjustModal").classList.remove("open");
       renderOverview();
       renderBookingsTable();
+      renderAnalyticsView();
       showToast(`${ref} final price adjusted to ${formatPeso(nextTotal)}`);
     });
 
