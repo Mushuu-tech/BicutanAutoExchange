@@ -1,7 +1,7 @@
 /**
  * Bicutan Auto Exchange — Business Configuration
  * Edit the values below to update your shop's contact info, address, social links,
- * operating hours, and staff dashboard PIN across the entire website.
+ * and operating hours across the entire website.
  */
 window.BAE_CONFIG = {
   businessName: "Bicutan Auto Exchange",
@@ -14,7 +14,7 @@ window.BAE_CONFIG = {
   phoneRaw: "+639260183852",
   viberNumber: "+639260183852",
   facebookName: "Bicutan Auto Exchange Carwash and Detailing",
-  facebookUrl: "https://www.facebook.com/search/top?q=Bicutan%20Auto%20Exchange%20Carwash%20and%20Detailing",
+  facebookUrl: "https://www.facebook.com/share/1Kv1p5Y11a/?mibextid=wwXIfr",
   email: "baex.carwash.detailing@gmail.com",
   hours: {
     daily: "Open Daily: 8:00 AM – 6:00 PM",

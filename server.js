@@ -14,10 +14,19 @@ const { URL } = require("url");
 
 const PORT = Number(process.env.PORT) || 3000;
 const OWNER_PIN = String(process.env.OWNER_PIN || "842906").trim();
+const SEED_SAMPLE_DATA = String(process.env.SEED_SAMPLE_DATA ?? "true").trim().toLowerCase() !== "false";
+const SUPABASE_URL = String(process.env.SUPABASE_URL || "").trim().replace(/\/+$/, "");
+const SUPABASE_SERVICE_ROLE_KEY = String(process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
+const SUPABASE_TABLE = String(process.env.SUPABASE_TABLE || "bae_store").trim();
+const SUPABASE_STORAGE_BUCKET = String(process.env.SUPABASE_STORAGE_BUCKET || "bae-gallery").trim();
+const SUPABASE_ENABLED = Boolean(SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY);
+let supabaseConnected = false;
+const supabaseSyncQueues = new Map();
+
 const ACTIVE_SESSIONS = new Map(); // token -> { role, adminId, adminName, createdAt }
 const LOGIN_ATTEMPTS = new Map(); // ip -> { count, blockedUntil }
 const PUBLIC_DIR = path.join(__dirname, "public");
-const DATA_DIR = path.join(__dirname, "data");
+const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(__dirname, "data");
 const BOOKINGS_FILE = path.join(DATA_DIR, "bookings.json");
 const FEEDBACKS_FILE = path.join(DATA_DIR, "feedbacks.json");
 const PRICING_FILE = path.join(DATA_DIR, "pricing.json");
@@ -25,7 +34,118 @@ const SMS_CONFIG_FILE = path.join(DATA_DIR, "sms-config.json");
 const SHOP_SETTINGS_FILE = path.join(DATA_DIR, "shop-settings.json");
 const STAFF_FILE = path.join(DATA_DIR, "staff.json");
 const GALLERY_FILE = path.join(DATA_DIR, "gallery.json");
-const UPLOADS_DIR = path.join(PUBLIC_DIR, "assets", "gallery", "uploads");
+const UPLOADS_DIR = process.env.DATA_DIR
+  ? path.join(DATA_DIR, "uploads")
+  : path.join(PUBLIC_DIR, "assets", "gallery", "uploads");
+
+const STORE_KEY_BY_FILE = new Map([
+  [BOOKINGS_FILE, "bookings"],
+  [FEEDBACKS_FILE, "feedbacks"],
+  [PRICING_FILE, "pricing"],
+  [SMS_CONFIG_FILE, "sms_config"],
+  [SHOP_SETTINGS_FILE, "shop_settings"],
+  [STAFF_FILE, "staff"],
+  [GALLERY_FILE, "gallery"]
+]);
+
+const FILE_BY_STORE_KEY = {
+  bookings: BOOKINGS_FILE,
+  feedbacks: FEEDBACKS_FILE,
+  pricing: PRICING_FILE,
+  sms_config: SMS_CONFIG_FILE,
+  shop_settings: SHOP_SETTINGS_FILE,
+  staff: STAFF_FILE,
+  gallery: GALLERY_FILE
+};
+
+function queueSupabaseOp(key, fn) {
+  if (!SUPABASE_ENABLED || !key) return;
+  const prev = supabaseSyncQueues.get(key) || Promise.resolve();
+  const next = prev
+    .catch(() => {})
+    .then(fn)
+    .catch((err) => {
+      console.error(`[Supabase sync warning] key="${key}": ${err.message}`);
+    });
+  supabaseSyncQueues.set(key, next);
+}
+
+function syncFileToSupabase(filePath, data) {
+  const key = STORE_KEY_BY_FILE.get(filePath);
+  if (!SUPABASE_ENABLED || !key) return;
+  queueSupabaseOp(key, async () => {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/${encodeURIComponent(SUPABASE_TABLE)}?on_conflict=key`, {
+      method: "POST",
+      headers: {
+        apikey: SUPABASE_SERVICE_ROLE_KEY,
+        Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
+        "Content-Type": "application/json",
+        Prefer: "resolution=merge-duplicates,return=minimal"
+      },
+      body: JSON.stringify([{ key, data, updated_at: new Date().toISOString() }])
+    });
+    if (!res.ok) {
+      const msg = await res.text().catch(() => "");
+      throw new Error(`HTTP ${res.status} ${msg.slice(0, 160)}`);
+    }
+    supabaseConnected = true;
+  });
+}
+
+function deleteFileFromSupabase(filePath) {
+  const key = STORE_KEY_BY_FILE.get(filePath);
+  if (!SUPABASE_ENABLED || !key) return;
+  queueSupabaseOp(key, async () => {
+    const res = await fetch(
+      `${SUPABASE_URL}/rest/v1/${encodeURIComponent(SUPABASE_TABLE)}?key=eq.${encodeURIComponent(key)}`,
+      {
+        method: "DELETE",
+        headers: {
+          apikey: SUPABASE_SERVICE_ROLE_KEY,
+          Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`
+        }
+      }
+    );
+    if (!res.ok) {
+      const msg = await res.text().catch(() => "");
+      throw new Error(`HTTP ${res.status} ${msg.slice(0, 160)}`);
+    }
+  });
+}
+
+async function hydrateFromSupabase() {
+  if (!SUPABASE_ENABLED) return;
+  if (!fs.existsSync(DATA_DIR)) {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+  }
+  try {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/${encodeURIComponent(SUPABASE_TABLE)}?select=key,data`, {
+      method: "GET",
+      headers: {
+        apikey: SUPABASE_SERVICE_ROLE_KEY,
+        Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`
+      }
+    });
+    if (!res.ok) {
+      const msg = await res.text().catch(() => "");
+      console.error(`[Supabase boot warning] Could not read "${SUPABASE_TABLE}" (HTTP ${res.status}): ${msg.slice(0, 180)}`);
+      return;
+    }
+    const rows = await res.json();
+    supabaseConnected = true;
+    if (Array.isArray(rows)) {
+      for (const row of rows) {
+        const targetFile = FILE_BY_STORE_KEY[row && row.key];
+        if (targetFile && row.data !== undefined && row.data !== null) {
+          fs.writeFileSync(targetFile, JSON.stringify(row.data, null, 2), "utf8");
+        }
+      }
+      console.log(`   Supabase Cloud DB: Connected (${rows.length} store keys hydrated)`);
+    }
+  } catch (err) {
+    console.error(`[Supabase boot warning] Falling back to local JSON: ${err.message}`);
+  }
+}
 
 const MIME_TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -363,7 +483,9 @@ function ensureDataStore() {
         createdAt: nowIso
       }
     ];
-    fs.writeFileSync(BOOKINGS_FILE, JSON.stringify(sampleBookings, null, 2), "utf8");
+    const initialBookings = SEED_SAMPLE_DATA ? sampleBookings : [];
+    fs.writeFileSync(BOOKINGS_FILE, JSON.stringify(initialBookings, null, 2), "utf8");
+    syncFileToSupabase(BOOKINGS_FILE, initialBookings);
   }
 
   if (!fs.existsSync(FEEDBACKS_FILE)) {
@@ -396,7 +518,9 @@ function ensureDataStore() {
         createdAt: new Date(Date.now() - 86400000).toISOString()
       }
     ];
-    fs.writeFileSync(FEEDBACKS_FILE, JSON.stringify(sampleFeedbacks, null, 2), "utf8");
+    const initialFeedbacks = SEED_SAMPLE_DATA ? sampleFeedbacks : [];
+    fs.writeFileSync(FEEDBACKS_FILE, JSON.stringify(initialFeedbacks, null, 2), "utf8");
+    syncFileToSupabase(FEEDBACKS_FILE, initialFeedbacks);
   }
 }
 
@@ -414,6 +538,7 @@ function readJsonArray(filePath) {
 function writeJsonArray(filePath, list) {
   ensureDataStore();
   fs.writeFileSync(filePath, JSON.stringify(list, null, 2), "utf8");
+  syncFileToSupabase(filePath, list);
 }
 
 function computeFeedbackStats(list) {
@@ -563,8 +688,10 @@ function readStaffStore() {
         }
       ]
     };
-    fs.writeFileSync(STAFF_FILE, JSON.stringify(seed, null, 2), "utf8");
-    return seed;
+    const initialStaff = SEED_SAMPLE_DATA ? seed : { admins: [], members: [], payouts: [] };
+    fs.writeFileSync(STAFF_FILE, JSON.stringify(initialStaff, null, 2), "utf8");
+    syncFileToSupabase(STAFF_FILE, initialStaff);
+    return initialStaff;
   }
   try {
     const parsed = JSON.parse(fs.readFileSync(STAFF_FILE, "utf8"));
@@ -580,19 +707,13 @@ function readStaffStore() {
 
 function writeStaffStore(store) {
   ensureDataStore();
-  fs.writeFileSync(
-    STAFF_FILE,
-    JSON.stringify(
-      {
-        admins: Array.isArray(store.admins) ? store.admins : [],
-        members: Array.isArray(store.members) ? store.members : [],
-        payouts: Array.isArray(store.payouts) ? store.payouts : []
-      },
-      null,
-      2
-    ),
-    "utf8"
-  );
+  const payload = {
+    admins: Array.isArray(store.admins) ? store.admins : [],
+    members: Array.isArray(store.members) ? store.members : [],
+    payouts: Array.isArray(store.payouts) ? store.payouts : []
+  };
+  fs.writeFileSync(STAFF_FILE, JSON.stringify(payload, null, 2), "utf8");
+  syncFileToSupabase(STAFF_FILE, payload);
 }
 
 function readShopSettings() {
@@ -613,6 +734,7 @@ function writeShopSettings(settings) {
   const max = Math.min(10, Math.max(1, Math.round(Number(settings.maxBookingsPerSlot) || 3)));
   const clean = { maxBookingsPerSlot: max };
   fs.writeFileSync(SHOP_SETTINGS_FILE, JSON.stringify(clean, null, 2), "utf8");
+  syncFileToSupabase(SHOP_SETTINGS_FILE, clean);
   return clean;
 }
 
@@ -642,6 +764,7 @@ function readSmsConfig() {
 function writeSmsConfig(cfg) {
   ensureDataStore();
   fs.writeFileSync(SMS_CONFIG_FILE, JSON.stringify(cfg, null, 2), "utf8");
+  syncFileToSupabase(SMS_CONFIG_FILE, cfg);
 }
 
 function normalizePhPhone(raw) {
@@ -823,9 +946,10 @@ function readGalleryData() {
 function writeGalleryData(data) {
   ensureDataStore();
   fs.writeFileSync(GALLERY_FILE, JSON.stringify(data, null, 2), "utf8");
+  syncFileToSupabase(GALLERY_FILE, data);
 }
 
-function saveBase64Image(dataUrl, prefix) {
+async function saveBase64Image(dataUrl, prefix) {
   const match = String(dataUrl || "").match(/^data:image\/(jpeg|jpg|png|webp);base64,(.+)$/i);
   if (!match) {
     throw new Error("Invalid image format. Please upload JPG, PNG, or WebP.");
@@ -835,17 +959,61 @@ function saveBase64Image(dataUrl, prefix) {
   if (buffer.length > 8 * 1024 * 1024) {
     throw new Error("Image file is too large (max 8MB).");
   }
+  const filename = `${prefix}-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}.${ext}`;
+
+  if (SUPABASE_ENABLED && SUPABASE_STORAGE_BUCKET) {
+    try {
+      const contentType = ext === "jpg" ? "image/jpeg" : `image/${ext}`;
+      const uploadRes = await fetch(
+        `${SUPABASE_URL}/storage/v1/object/${encodeURIComponent(SUPABASE_STORAGE_BUCKET)}/${encodeURIComponent(filename)}`,
+        {
+          method: "POST",
+          headers: {
+            apikey: SUPABASE_SERVICE_ROLE_KEY,
+            Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
+            "Content-Type": contentType,
+            "x-upsert": "true"
+          },
+          body: buffer
+        }
+      );
+      if (uploadRes.ok) {
+        return `${SUPABASE_URL}/storage/v1/object/public/${encodeURIComponent(SUPABASE_STORAGE_BUCKET)}/${encodeURIComponent(filename)}`;
+      }
+      const errText = await uploadRes.text().catch(() => "");
+      console.error(`[Supabase Storage warning] Bucket "${SUPABASE_STORAGE_BUCKET}" upload HTTP ${uploadRes.status}: ${errText.slice(0, 140)}`);
+    } catch (err) {
+      console.error(`[Supabase Storage warning] Falling back to local uploads: ${err.message}`);
+    }
+  }
+
   if (!fs.existsSync(UPLOADS_DIR)) {
     fs.mkdirSync(UPLOADS_DIR, { recursive: true });
   }
-  const filename = `${prefix}-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}.${ext}`;
   fs.writeFileSync(path.join(UPLOADS_DIR, filename), buffer);
   return `assets/gallery/uploads/${filename}`;
 }
 
 function tryDeleteUploadedFile(relPath) {
-  if (!relPath || !String(relPath).startsWith("assets/gallery/uploads/")) return;
-  const full = path.join(PUBLIC_DIR, relPath);
+  const str = String(relPath || "");
+  if (!str) return;
+  if (SUPABASE_ENABLED && SUPABASE_STORAGE_BUCKET) {
+    const publicPrefix = `${SUPABASE_URL}/storage/v1/object/public/${encodeURIComponent(SUPABASE_STORAGE_BUCKET)}/`;
+    if (str.startsWith(publicPrefix)) {
+      const objectName = decodeURIComponent(str.slice(publicPrefix.length));
+      fetch(`${SUPABASE_URL}/storage/v1/object/${encodeURIComponent(SUPABASE_STORAGE_BUCKET)}/${encodeURIComponent(objectName)}`, {
+        method: "DELETE",
+        headers: {
+          apikey: SUPABASE_SERVICE_ROLE_KEY,
+          Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`
+        }
+      }).catch(() => {});
+      return;
+    }
+  }
+  if (!str.startsWith("assets/gallery/uploads/")) return;
+  const filename = path.basename(str);
+  const full = path.join(UPLOADS_DIR, filename);
   if (full.startsWith(UPLOADS_DIR) && fs.existsSync(full)) {
     try {
       fs.unlinkSync(full);
@@ -882,6 +1050,19 @@ function serveStaticFile(res, urlPath) {
   let normalizedUrl = cleanPath;
   if (cleanPath === "/feedback") normalizedUrl = "/feedback.html";
   if (cleanPath === "/admin") normalizedUrl = "/admin.html";
+
+  // Serve gallery uploads from UPLOADS_DIR (supports custom DATA_DIR persistent disks)
+  if (normalizedUrl.startsWith("/assets/gallery/uploads/")) {
+    const uploadName = path.basename(normalizedUrl);
+    const uploadPath = path.join(UPLOADS_DIR, uploadName);
+    if (uploadPath.startsWith(UPLOADS_DIR) && fs.existsSync(uploadPath) && !fs.statSync(uploadPath).isDirectory()) {
+      const ext = path.extname(uploadPath).toLowerCase();
+      res.writeHead(200, { "Content-Type": MIME_TYPES[ext] || "application/octet-stream" });
+      fs.createReadStream(uploadPath).pipe(res);
+      return;
+    }
+  }
+
   const safePath = path.normalize(normalizedUrl === "/" ? "/index.html" : normalizedUrl).replace(/^(\.\.[/\\])+/, "");
   let filePath = path.join(PUBLIC_DIR, safePath);
 
@@ -912,15 +1093,112 @@ const server = http.createServer(async (req, res) => {
   const parsedUrl = new URL(req.url, `http://${req.headers.host || "localhost"}`);
   const pathname = parsedUrl.pathname;
 
-  // Health & Network Info (for Owner QR Code LAN link)
+  // Health & Network Info (for Owner QR Code LAN link & storage status)
   if (req.method === "GET" && pathname === "/api/health") {
     const lanIp = getLocalLanIp();
     return sendJson(res, 200, {
       ok: true,
       service: "Bicutan Auto Exchange Booking & Feedback API",
       port: PORT,
+      storageMode: SUPABASE_ENABLED && supabaseConnected ? "supabase" : "local-json",
+      supabaseConfigured: SUPABASE_ENABLED,
+      seedSampleData: SEED_SAMPLE_DATA,
       lanFeedbackUrl: lanIp ? `http://${lanIp}:${PORT}/feedback.html` : null
     });
+  }
+
+  // ==================== OWNER BACKUP, RESTORE & CLEAN START API ====================
+  if (req.method === "GET" && pathname === "/api/backup") {
+    if (!requireAuth(req, res, "owner")) return;
+    ensureDataStore();
+    let pricing = null;
+    if (fs.existsSync(PRICING_FILE)) {
+      try {
+        pricing = JSON.parse(fs.readFileSync(PRICING_FILE, "utf8"));
+      } catch {}
+    }
+    return sendJson(res, 200, {
+      app: "Bicutan Auto Exchange",
+      version: "1.0",
+      exportedAt: new Date().toISOString(),
+      storageMode: SUPABASE_ENABLED && supabaseConnected ? "supabase" : "local-json",
+      data: {
+        bookings: readJsonArray(BOOKINGS_FILE),
+        feedbacks: readJsonArray(FEEDBACKS_FILE),
+        staff: readStaffStore(),
+        pricing,
+        shopSettings: readShopSettings(),
+        gallery: readGalleryData()
+      }
+    });
+  }
+
+  if (req.method === "POST" && pathname === "/api/backup/restore") {
+    if (!requireAuth(req, res, "owner")) return;
+    try {
+      const body = await parseBody(req, 12 * 1024 * 1024);
+      const snap = body && body.data ? body.data : body;
+      if (!snap || typeof snap !== "object") {
+        return sendJson(res, 400, { error: "Invalid backup JSON payload." });
+      }
+      const restored = [];
+      if (Array.isArray(snap.bookings)) {
+        writeJsonArray(BOOKINGS_FILE, snap.bookings);
+        restored.push(`bookings (${snap.bookings.length})`);
+      }
+      if (Array.isArray(snap.feedbacks)) {
+        writeJsonArray(FEEDBACKS_FILE, snap.feedbacks);
+        restored.push(`feedbacks (${snap.feedbacks.length})`);
+      }
+      if (snap.staff && typeof snap.staff === "object") {
+        writeStaffStore(snap.staff);
+        for (const [tok, sess] of ACTIVE_SESSIONS.entries()) {
+          if (sess.role === "admin") ACTIVE_SESSIONS.delete(tok);
+        }
+        restored.push("staff & admins");
+      }
+      if (snap.pricing && typeof snap.pricing === "object" && Array.isArray(snap.pricing.vehicleSizes)) {
+        fs.writeFileSync(PRICING_FILE, JSON.stringify(snap.pricing, null, 2), "utf8");
+        syncFileToSupabase(PRICING_FILE, snap.pricing);
+        restored.push("pricing");
+      }
+      if (snap.shopSettings && typeof snap.shopSettings === "object") {
+        writeShopSettings(snap.shopSettings);
+        restored.push("shopSettings");
+      }
+      if (snap.gallery && typeof snap.gallery === "object") {
+        writeGalleryData(snap.gallery);
+        restored.push("gallery");
+      }
+      if (!restored.length) {
+        return sendJson(res, 400, { error: "Backup file does not contain any recognized shop data." });
+      }
+      return sendJson(res, 200, { ok: true, restored });
+    } catch (err) {
+      return sendJson(res, 400, { error: err.message });
+    }
+  }
+
+  if (req.method === "POST" && pathname === "/api/admin/clear-demo") {
+    if (!requireAuth(req, res, "owner")) return;
+    try {
+      const body = await parseBody(req);
+      const clearRoster = Boolean(body && body.clearRoster);
+      writeJsonArray(BOOKINGS_FILE, []);
+      writeJsonArray(FEEDBACKS_FILE, []);
+      const staff = readStaffStore();
+      if (clearRoster) {
+        writeStaffStore({ admins: [], members: [], payouts: [] });
+        for (const [tok, sess] of ACTIVE_SESSIONS.entries()) {
+          if (sess.role === "admin") ACTIVE_SESSIONS.delete(tok);
+        }
+      } else {
+        writeStaffStore({ admins: staff.admins, members: staff.members, payouts: [] });
+      }
+      return sendJson(res, 200, { ok: true, clearedRoster: clearRoster });
+    } catch (err) {
+      return sendJson(res, 400, { error: err.message });
+    }
   }
 
   // ==================== PORTAL AUTHENTICATION API ====================
@@ -1669,6 +1947,7 @@ const server = http.createServer(async (req, res) => {
       ensureDataStore();
       pricing.updatedAt = new Date().toISOString();
       fs.writeFileSync(PRICING_FILE, JSON.stringify(pricing, null, 2), "utf8");
+      syncFileToSupabase(PRICING_FILE, pricing);
       return sendJson(res, 200, { ok: true, pricing });
     } catch (err) {
       return sendJson(res, 400, { error: err.message });
@@ -1681,6 +1960,7 @@ const server = http.createServer(async (req, res) => {
     if (fs.existsSync(PRICING_FILE)) {
       fs.unlinkSync(PRICING_FILE);
     }
+    deleteFileFromSupabase(PRICING_FILE);
     return sendJson(res, 200, { ok: true, reset: true });
   }
 
@@ -1702,8 +1982,8 @@ const server = http.createServer(async (req, res) => {
       if (!title || !body.beforeImageData || !body.afterImageData) {
         return sendJson(res, 400, { error: "Title, Before photo, and After photo are required." });
       }
-      const beforeSrc = saveBase64Image(body.beforeImageData, "ba-before");
-      const afterSrc = saveBase64Image(body.afterImageData, "ba-after");
+      const beforeSrc = await saveBase64Image(body.beforeImageData, "ba-before");
+      const afterSrc = await saveBase64Image(body.afterImageData, "ba-after");
       const item = {
         id: `ba-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`,
         category,
@@ -1732,7 +2012,7 @@ const server = http.createServer(async (req, res) => {
       if (!title || !body.imageData) {
         return sendJson(res, 400, { error: "Vehicle title and result photo are required." });
       }
-      const src = saveBase64Image(body.imageData, "showcase");
+      const src = await saveBase64Image(body.imageData, "showcase");
       const item = {
         id: `sc-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`,
         tag,
@@ -1782,15 +2062,23 @@ const server = http.createServer(async (req, res) => {
   serveStaticFile(res, pathname);
 });
 
-ensureDataStore();
+async function startServer() {
+  await hydrateFromSupabase();
+  ensureDataStore();
+  readStaffStore();
 
-server.listen(PORT, () => {
-  const lanIp = getLocalLanIp();
-  console.log(`\n🚗 Bicutan Auto Exchange — Carwash & Detailing Website`);
-  console.log(`   Local URL:     http://localhost:${PORT}`);
-  console.log(`   Feedback Page: http://localhost:${PORT}/feedback.html`);
-  if (lanIp) {
-    console.log(`   Shop Wi-Fi QR: http://${lanIp}:${PORT}/feedback.html`);
-  }
-  console.log(`   Admin Portal:  http://localhost:${PORT}/admin (Secured via OWNER_PIN & Owner-managed Admin codes)\n`);
-});
+  server.listen(PORT, () => {
+    const lanIp = getLocalLanIp();
+    console.log(`\n🚗 Bicutan Auto Exchange — Carwash & Detailing Website`);
+    console.log(`   Local URL:     http://localhost:${PORT}`);
+    console.log(`   Feedback Page: http://localhost:${PORT}/feedback.html`);
+    if (lanIp) {
+      console.log(`   Shop Wi-Fi QR: http://${lanIp}:${PORT}/feedback.html`);
+    }
+    console.log(`   Storage Mode:  ${SUPABASE_ENABLED && supabaseConnected ? "Supabase Cloud DB" : `Local JSON (${DATA_DIR})`}`);
+    console.log(`   Sample Seed:   ${SEED_SAMPLE_DATA ? "Enabled (Demo Mode)" : "Disabled (Clean Production Mode)"}`);
+    console.log(`   Admin Portal:  http://localhost:${PORT}/admin (Secured via OWNER_PIN & Owner-managed Admin codes)\n`);
+  });
+}
+
+startServer();

@@ -153,6 +153,7 @@
       if (res.ok) {
         const info = await res.json();
         state.lanFeedbackUrl = info.lanFeedbackUrl || null;
+        state.storageMode = info.storageMode || "local-json";
       }
     } catch {
       state.apiAvailable = false;
@@ -675,8 +676,25 @@
   async function refreshAllData() {
     await detectApi();
     const badge = document.getElementById("storageModeBadge");
-    badge.textContent = state.apiAvailable ? "Live Server Database" : "Local Browser Storage";
-    badge.className = `status-badge ${state.apiAvailable ? "status-completed" : "status-pending"}`;
+    if (!state.apiAvailable) {
+      badge.textContent = "Local Browser Storage";
+      badge.className = "status-badge status-pending";
+    } else if (state.storageMode === "supabase") {
+      badge.textContent = "Supabase Cloud DB";
+      badge.className = "status-badge status-completed";
+    } else {
+      badge.textContent = "Live Server Database";
+      badge.className = "status-badge status-completed";
+    }
+    const detailBadge = document.getElementById("ownerStorageModeDetail");
+    if (detailBadge) {
+      detailBadge.textContent =
+        state.storageMode === "supabase"
+          ? "Active Storage: Supabase Cloud Database"
+          : state.apiAvailable
+            ? "Active Storage: Local Server JSON"
+            : "Active Storage: Browser LocalStorage";
+    }
 
     const [bookings, feedbacks] = await Promise.all([
       fetchBookings(),
@@ -887,9 +905,14 @@
                 <select class="form-select" data-status-ref="${escapeHtml(b.refCode)}">
                   ${statuses.map((st) => `<option value="${st}" ${b.status === st ? "selected" : ""}>${st}</option>`).join("")}
                 </select>
-                <button type="button" class="mini-action-btn ${b.smsNotified ? "sms-sent" : ""}" data-sms-ping="${escapeHtml(b.refCode)}">
-                  ${b.smsNotified ? "✓ SMS Sent" : "SMS Ping"}
-                </button>
+                <div style="display:flex; gap:6px;">
+                  <button type="button" class="mini-action-btn ${b.smsNotified ? "sms-sent" : ""}" style="flex:1;" data-sms-ping="${escapeHtml(b.refCode)}">
+                    ${b.smsNotified ? "✓ SMS" : "SMS Ping"}
+                  </button>
+                  <button type="button" class="mini-action-btn" data-print-receipt="${escapeHtml(b.refCode)}" title="Print Customer Receipt / Job Order">
+                    Receipt
+                  </button>
+                </div>
               </div>
             </td>
           </tr>`;
@@ -1011,9 +1034,14 @@
                 <select class="form-select" data-status-ref="${escapeHtml(b.refCode)}">
                   ${statuses.map((st) => `<option value="${st}" ${b.status === st ? "selected" : ""}>${st}</option>`).join("")}
                 </select>
-                <button type="button" class="mini-action-btn ${b.smsNotified ? "sms-sent" : ""}" data-sms-ping="${escapeHtml(b.refCode)}">
-                  ${b.smsNotified ? "✓ SMS Sent" : "SMS Ping"}
-                </button>
+                <div style="display:flex; gap:6px;">
+                  <button type="button" class="mini-action-btn ${b.smsNotified ? "sms-sent" : ""}" style="flex:1;" data-sms-ping="${escapeHtml(b.refCode)}">
+                    ${b.smsNotified ? "✓ SMS" : "SMS Ping"}
+                  </button>
+                  <button type="button" class="mini-action-btn" data-print-receipt="${escapeHtml(b.refCode)}" title="Print Customer Receipt / Job Order">
+                    Receipt
+                  </button>
+                </div>
               </div>
             </td>
             <td class="owner-only-col" style="${isOwner() ? "" : "display:none;"}">
@@ -3370,8 +3398,14 @@
       }
     });
 
-    // Global click handlers for SMS Ping & Adjust Price buttons (Overview + Bookings)
+    // Global click handlers for SMS Ping, Receipt, Payment & Adjust Price buttons (Overview + Bookings)
     document.addEventListener("click", (e) => {
+      const receiptBtn = e.target.closest("[data-print-receipt]");
+      if (receiptBtn) {
+        const b = state.bookings.find((x) => x.refCode === receiptBtn.dataset.printReceipt);
+        if (b) printBookingReceipt(b);
+        return;
+      }
       const smsBtn = e.target.closest("[data-sms-ping]");
       if (smsBtn) {
         const b = state.bookings.find((x) => x.refCode === smsBtn.dataset.smsPing);
@@ -3725,6 +3759,80 @@
       showToast("All prices restored to original default rates.");
     });
 
+    // Owner-Only Backup Download, Restore & Clean Start
+    document.getElementById("downloadBackupBtn")?.addEventListener("click", async () => {
+      if (!isOwner() || !state.apiAvailable) return;
+      try {
+        const res = await fetch("/api/backup", { cache: "no-store", headers: authHeaders() });
+        if (!res.ok) throw new Error("Could not generate backup.");
+        const snap = await res.json();
+        const blob = new Blob([JSON.stringify(snap, null, 2)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `bicutan-auto-exchange-backup-${todayIsoDate()}.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast("Full shop database backup downloaded.");
+      } catch (err) {
+        showToast(err.message || "Backup download failed.");
+      }
+    });
+
+    document.getElementById("restoreBackupTriggerBtn")?.addEventListener("click", () => {
+      if (!isOwner()) return;
+      document.getElementById("restoreBackupFileInput")?.click();
+    });
+
+    document.getElementById("restoreBackupFileInput")?.addEventListener("change", async (e) => {
+      const file = e.target.files && e.target.files[0];
+      e.target.value = "";
+      if (!file || !isOwner() || !state.apiAvailable) return;
+      if (!window.confirm(`Restore shop data from "${file.name}"? This will overwrite existing bookings, feedbacks, payroll, and settings.`)) {
+        return;
+      }
+      try {
+        const text = await file.text();
+        const parsed = JSON.parse(text);
+        const res = await fetch("/api/backup/restore", {
+          method: "POST",
+          headers: authHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify(parsed)
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || "Restore failed.");
+        await refreshAllData();
+        showToast(`Backup restored: ${(data.restored || []).join(", ")}`);
+      } catch (err) {
+        showToast(err.message || "Invalid backup JSON file.");
+      }
+    });
+
+    document.getElementById("clearDemoDataBtn")?.addEventListener("click", async () => {
+      if (!isOwner() || !state.apiAvailable) return;
+      if (
+        !window.confirm(
+          "Clear all bookings, customer feedbacks, and crew payout logs to start fresh for live shop operations?\n\n(Your service pricing, gallery photos, Admin accounts, and Crew roster will be kept.)"
+        )
+      ) {
+        return;
+      }
+      try {
+        const res = await fetch("/api/admin/clear-demo", {
+          method: "POST",
+          headers: authHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({ clearRoster: false })
+        });
+        if (!res.ok) throw new Error("Failed to clear demo data.");
+        await refreshAllData();
+        showToast("Demo bookings, feedbacks & payouts cleared. Ready for live operations!");
+      } catch (err) {
+        showToast(err.message || "Could not clear demo data.");
+      }
+    });
+
     document.querySelectorAll(".modal-backdrop").forEach((backdrop) => {
       backdrop.addEventListener("click", (e) => {
         if (e.target === backdrop) backdrop.classList.remove("open");
@@ -3737,6 +3845,103 @@
         document.querySelectorAll(".modal-backdrop.open").forEach((m) => m.classList.remove("open"));
       }
     });
+  }
+
+  function printBookingReceipt(b) {
+    if (!b) return;
+    const win = window.open("", "_blank", "width=460,height=680");
+    if (!win) {
+      showToast("Please allow pop-ups to print customer receipts.");
+      return;
+    }
+    const isPaid = b.paymentStatus === "Paid";
+    const servicesHtml = (b.services || [])
+      .map(
+        (s) => `
+          <tr>
+            <td style="padding:5px 0; border-bottom:1px dashed #d4d4d8;">
+              <div style="font-weight:600;">${escapeHtml(s.name)}</div>
+              ${s.detail ? `<div style="font-size:11px; color:#52525b;">${escapeHtml(s.detail)}</div>` : ""}
+            </td>
+            <td style="padding:5px 0; text-align:right; white-space:nowrap; border-bottom:1px dashed #d4d4d8; font-weight:600;">
+              ${formatPeso(s.price)}
+            </td>
+          </tr>`
+      )
+      .join("");
+    const locationLine =
+      b.serviceLocation === "Home Service"
+        ? `Home Service${b.homeWashType ? ` (${b.homeWashType})` : ""}`
+        : "In-Shop Bay — SM City Bicutan Bldg. A";
+
+    const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Receipt ${escapeHtml(b.refCode)} — Bicutan Auto Exchange</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Segoe UI', Arial, sans-serif; color: #111827; background: #fff; padding: 18px; max-width: 380px; margin: 0 auto; font-size: 12.5px; line-height: 1.45; }
+    .head { text-align: center; border-bottom: 2px solid #111827; padding-bottom: 10px; margin-bottom: 10px; }
+    .brand { font-size: 18px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; }
+    .sub { font-size: 11px; color: #dc2626; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; margin-top: 2px; }
+    .addr { font-size: 11px; color: #4b5563; margin-top: 4px; }
+    .meta { margin-bottom: 10px; border-bottom: 1px solid #d4d4d8; padding-bottom: 8px; }
+    .row { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 3px; }
+    .label { color: #52525b; }
+    .val { font-weight: 600; text-align: right; }
+    table { width: 100%; border-collapse: collapse; margin: 8px 0 10px; }
+    .total-row { display: flex; justify-content: space-between; align-items: baseline; font-size: 16px; font-weight: 800; border-top: 2px solid #111827; padding-top: 8px; margin-top: 6px; }
+    .status-box { margin-top: 10px; padding: 7px 10px; border: 1.5px solid ${isPaid ? "#16a34a" : "#d97706"}; border-radius: 6px; text-align: center; font-weight: 700; font-size: 12px; color: ${isPaid ? "#15803d" : "#b45309"}; text-transform: uppercase; letter-spacing: 0.06em; }
+    .foot { text-align: center; margin-top: 14px; padding-top: 10px; border-top: 1px dashed #a1a1aa; font-size: 11px; color: #52525b; }
+    .no-print { margin-top: 14px; text-align: center; }
+    .btn { background: #dc2626; color: #fff; border: none; border-radius: 6px; padding: 8px 16px; font-weight: 700; cursor: pointer; font-size: 12px; }
+    @media print { .no-print { display: none; } body { padding: 4px; } }
+  </style>
+</head>
+<body>
+  <div class="head">
+    <div class="brand">${escapeHtml(CONFIG.businessName)}</div>
+    <div class="sub">${escapeHtml(CONFIG.tagline)}</div>
+    <div class="addr">${escapeHtml(CONFIG.locationShort)}<br/>Tel: ${escapeHtml(CONFIG.phoneDisplay)}</div>
+  </div>
+  <div class="meta">
+    <div class="row"><span class="label">Job Order / Ref:</span><span class="val">${escapeHtml(b.refCode)}</span></div>
+    <div class="row"><span class="label">Schedule:</span><span class="val">${escapeHtml(b.date)} • ${escapeHtml(b.timeSlot)}</span></div>
+    <div class="row"><span class="label">Service Mode:</span><span class="val">${escapeHtml(locationLine)}</span></div>
+    <div class="row"><span class="label">Customer:</span><span class="val">${escapeHtml(b.customerName)}</span></div>
+    <div class="row"><span class="label">Contact:</span><span class="val">${escapeHtml(b.customerPhone || "N/A")}</span></div>
+    <div class="row"><span class="label">Vehicle:</span><span class="val">${escapeHtml(b.vehicleSizeLabel)}${b.vehicleModel ? " (" + escapeHtml(b.vehicleModel) + ")" : ""}</span></div>
+    ${b.serviceLocation === "Home Service" && b.serviceAddress ? `<div class="row"><span class="label">Address:</span><span class="val">${escapeHtml(b.serviceAddress)}</span></div>` : ""}
+    ${b.assignedCrew ? `<div class="row"><span class="label">Assigned Crew:</span><span class="val">${escapeHtml(b.assignedCrew)}</span></div>` : ""}
+    ${b.handledBy ? `<div class="row"><span class="label">Handled By:</span><span class="val">${escapeHtml(b.handledBy)}</span></div>` : ""}
+  </div>
+  <table>
+    <tbody>
+      ${servicesHtml || `<tr><td>Car Care Service</td><td style="text-align:right;">${formatPeso(b.estimatedTotal)}</td></tr>`}
+    </tbody>
+  </table>
+  <div class="total-row">
+    <span>TOTAL</span>
+    <span>${formatPeso(b.estimatedTotal)}</span>
+  </div>
+  <div class="status-box">
+    ${isPaid ? `PAID • ${escapeHtml((b.paymentMethod || "Cash").toUpperCase())}` : "PAYMENT DUE UPON COMPLETION (CASH / GCASH)"}
+  </div>
+  ${b.notes ? `<div style="margin-top:8px; font-size:11px; color:#4b5563;"><strong>Notes:</strong> ${escapeHtml(b.notes)}</div>` : ""}
+  <div class="foot">
+    Thank you for trusting Bicutan Auto Exchange!<br/>
+    Open Daily: 8:00 AM – 6:00 PM
+  </div>
+  <div class="no-print">
+    <button class="btn" onclick="window.print()">Print Receipt</button>
+  </div>
+  <script>window.onload = function () { setTimeout(function () { window.print(); }, 250); };<\/script>
+</body>
+</html>`;
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
   }
 
   // =========================================================================
