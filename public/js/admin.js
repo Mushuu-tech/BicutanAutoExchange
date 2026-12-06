@@ -10,6 +10,7 @@
   const LOCAL_BOOKINGS_KEY = "bae_bookings_v1";
   const LOCAL_FEEDBACK_KEY = "bae_feedbacks_v1";
   const LOCAL_PRICING_KEY = "bae_custom_pricing_v1";
+  const LOCAL_STAFF_KEY = "bae_staff_payroll_v1";
   const SESSION_ROLE_KEY = "bae_portal_role";
   const SESSION_TOKEN_KEY = "bae_portal_token";
 
@@ -18,6 +19,7 @@
     bookings: "Bookings & Bay Queue",
     walkin: "Walk-In Customer Entry",
     analytics: "Analytics & Sales Reports",
+    staff: "Staff Records & Payroll",
     feedbacks: "Customer Feedbacks",
     qr: "Feedback QR Code",
     prices: "Pricing & Rates Management",
@@ -37,6 +39,8 @@
     lanFeedbackUrl: null,
     bookings: [],
     feedbacks: [],
+    staffMembers: [],
+    staffPayouts: [],
     gallery: { beforeAfter: [], showcase: [] },
     walkinSelectedIds: new Set(),
     walkinPanelQty: {},
@@ -440,8 +444,8 @@
     document.getElementById("activeRoleText").textContent =
       role === "owner" ? "Owner / Admin (Full Access)" : "Staff / Cashier Mode";
 
-    // Toggle owner-only delete columns visibility
-    document.querySelectorAll(".owner-only-col").forEach((el) => {
+    // Toggle owner-only delete columns & owner-only navigation visibility
+    document.querySelectorAll(".owner-only-col, .owner-only-nav").forEach((el) => {
       el.style.display = isOwner() ? "" : "none";
     });
 
@@ -498,6 +502,9 @@
 
   function switchView(viewName) {
     if (!VIEW_TITLES[viewName]) return;
+    if (viewName === "staff" && !isOwner()) {
+      viewName = "overview";
+    }
     state.activeView = viewName;
     document.getElementById("topbarTitle").textContent = VIEW_TITLES[viewName];
 
@@ -668,7 +675,8 @@
       fetchLivePricing(),
       fetchGalleryData(),
       fetchSmsConfig(),
-      fetchShopSettings()
+      fetchShopSettings(),
+      fetchStaffStore()
     ]);
     state.bookings = bookings;
     state.feedbacks = feedbacks;
@@ -680,6 +688,7 @@
     renderOverview();
     renderBookingsTable();
     renderAnalyticsView();
+    renderStaffPayrollView();
     renderWalkinSection();
     renderFeedbacksView();
     renderPriceReference();
@@ -1356,6 +1365,279 @@
     a.click();
     URL.revokeObjectURL(url);
     showToast("Sales summary CSV exported!");
+  }
+
+  // =========================================================================
+  // Staff Records & Per Day / Per Week Salary Tracker (Owner Only)
+  // =========================================================================
+  function readLocalStaffStore() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(LOCAL_STAFF_KEY) || "null");
+      if (parsed && Array.isArray(parsed.members)) return parsed;
+    } catch {}
+    return { members: [], payouts: [] };
+  }
+
+  function writeLocalStaffStore(store) {
+    try {
+      localStorage.setItem(LOCAL_STAFF_KEY, JSON.stringify(store));
+    } catch {}
+  }
+
+  async function fetchStaffStore() {
+    if (!isOwner()) {
+      state.staffMembers = [];
+      state.staffPayouts = [];
+      return;
+    }
+    if (state.apiAvailable) {
+      try {
+        const res = await fetch("/api/staff", { cache: "no-store", headers: authHeaders() });
+        if (res.ok) {
+          const data = await res.json();
+          state.staffMembers = Array.isArray(data.members) ? data.members : [];
+          state.staffPayouts = Array.isArray(data.payouts) ? data.payouts : [];
+          writeLocalStaffStore({ members: state.staffMembers, payouts: state.staffPayouts });
+          return;
+        }
+      } catch {}
+    }
+    const local = readLocalStaffStore();
+    state.staffMembers = local.members || [];
+    state.staffPayouts = local.payouts || [];
+  }
+
+  function updatePayrollPreview() {
+    const typeEl = document.getElementById("payScheduleType");
+    const rateEl = document.getElementById("payUnitRate");
+    const unitsEl = document.getElementById("payUnitsWorked");
+    const bonusEl = document.getElementById("payBonusInput");
+    const dedEl = document.getElementById("payDeductionsInput");
+    const labelEl = document.getElementById("payUnitsLabel");
+    const netEl = document.getElementById("payNetPreview");
+    const formulaEl = document.getElementById("payFormulaPreview");
+    if (!typeEl || !netEl) return;
+
+    const payType = typeEl.value === "Per Week" ? "Per Week" : "Per Day";
+    const rate = Math.max(0, Number(rateEl.value || 0));
+    const units = Math.max(0, Number(unitsEl.value || 0));
+    const bonus = Math.max(0, Number(bonusEl.value || 0));
+    const ded = Math.max(0, Number(dedEl.value || 0));
+    const net = Math.max(0, Math.round(rate * units + bonus - ded));
+
+    if (labelEl) {
+      labelEl.textContent = payType === "Per Week" ? "Weeks Worked *" : "Days Worked *";
+    }
+    const unitWord = payType === "Per Week" ? (units === 1 ? "week" : "weeks") : (units === 1 ? "day" : "days");
+    let formula = `${units} ${unitWord} × ${formatPeso(rate)}`;
+    if (bonus > 0) formula += ` + ${formatPeso(bonus)} bonus`;
+    if (ded > 0) formula += ` − ${formatPeso(ded)} advance`;
+    if (formulaEl) formulaEl.textContent = formula;
+    netEl.textContent = formatPeso(net);
+  }
+
+  function syncPayrollFormFromSelectedStaff() {
+    const sel = document.getElementById("payStaffSelect");
+    if (!sel) return;
+    const staff = state.staffMembers.find((m) => m.id === sel.value);
+    if (!staff) return;
+    document.getElementById("payScheduleType").value = staff.payType === "Per Week" ? "Per Week" : "Per Day";
+    document.getElementById("payUnitRate").value = Number(staff.rate || 0);
+    document.getElementById("payUnitsWorked").value = "1";
+    const dateInput = document.getElementById("payDateInput");
+    if (dateInput && !dateInput.value) dateInput.value = todayIsoDate();
+    updatePayrollPreview();
+  }
+
+  function renderStaffPayrollView() {
+    if (!isOwner()) return;
+    const members = state.staffMembers || [];
+    const payouts = state.staffPayouts || [];
+
+    const activeMembers = members.filter((m) => m.status !== "Inactive");
+    const dailyCount = activeMembers.filter((m) => m.payType !== "Per Week").length;
+    const weeklyCount = activeMembers.filter((m) => m.payType === "Per Week").length;
+    const paidTotal = payouts
+      .filter((p) => p.paymentStatus === "Paid")
+      .reduce((s, p) => s + Number(p.netPay || 0), 0);
+    const unpaidTotal = payouts
+      .filter((p) => p.paymentStatus !== "Paid")
+      .reduce((s, p) => s + Number(p.netPay || 0), 0);
+    const totalAdvances = payouts.reduce((s, p) => s + Number(p.deductions || 0), 0);
+
+    const kpisEl = document.getElementById("staffKpis");
+    if (kpisEl) {
+      kpisEl.innerHTML = `
+        <div class="kpi-card">
+          <div class="kpi-val">${activeMembers.length}</div>
+          <div class="kpi-label">Active Crew (${dailyCount} Daily • ${weeklyCount} Weekly)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-val" style="color: var(--tone-green);">${formatPeso(paidTotal)}</div>
+          <div class="kpi-label">Total Payroll Paid</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-val" style="color: var(--tone-amber);">${formatPeso(unpaidTotal)}</div>
+          <div class="kpi-label">Pending / Unpaid Salaries</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-val" style="color: var(--tone-rose);">${formatPeso(totalAdvances)}</div>
+          <div class="kpi-label">Total Cash Advances</div>
+        </div>`;
+    }
+
+    // Staff Roster Table
+    const payFilter = document.getElementById("staffPayTypeFilter")?.value || "all";
+    const filteredMembers = members.filter((m) => payFilter === "all" || m.payType === payFilter);
+    const rosterBody = document.getElementById("staffRosterBody");
+    if (rosterBody) {
+      if (!filteredMembers.length) {
+        rosterBody.innerHTML = `<tr><td colspan="4" style="text-align:center; padding:24px; color:var(--text-muted);">No staff members found. Click "+ Add Staff Member" to add crew.</td></tr>`;
+      } else {
+        rosterBody.innerHTML = filteredMembers
+          .map((m) => {
+            const isWeekly = m.payType === "Per Week";
+            return `
+              <tr>
+                <td>
+                  <strong>${escapeHtml(m.name)}</strong>
+                  <div style="font-size:0.76rem; color:var(--text-secondary);">${escapeHtml(m.role)}</div>
+                  ${m.phone ? `<div style="font-size:0.72rem; color:var(--text-muted);">${escapeHtml(m.phone)}</div>` : ""}
+                </td>
+                <td>
+                  <div style="display:flex; flex-direction:column; gap:4px; align-items:flex-start;">
+                    <strong>${formatPeso(m.rate)} <small style="color:var(--text-muted); font-weight:600;">/ ${isWeekly ? "week" : "day"}</small></strong>
+                    <span class="pay-type-badge ${isWeekly ? "weekly" : "daily"}">${escapeHtml(m.payType)}</span>
+                  </div>
+                </td>
+                <td>
+                  <span class="status-badge ${m.status === "Inactive" ? "status-cancelled" : "status-completed"}">${escapeHtml(m.status || "Active")}</span>
+                </td>
+                <td>
+                  <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                    <button type="button" class="mini-action-btn pay-cta" data-quick-pay-staff="${escapeHtml(m.id)}">+ Pay</button>
+                    <button type="button" class="mini-action-btn" data-edit-staff="${escapeHtml(m.id)}">Edit</button>
+                    <button type="button" class="mini-action-btn" style="color:#fb7185;" data-del-staff="${escapeHtml(m.id)}">Delete</button>
+                  </div>
+                </td>
+              </tr>`;
+          })
+          .join("");
+      }
+    }
+
+    // Populate Quick Payout Staff Select
+    const staffSelect = document.getElementById("payStaffSelect");
+    if (staffSelect) {
+      const prevVal = staffSelect.value;
+      staffSelect.innerHTML = members.length
+        ? members
+            .map(
+              (m) =>
+                `<option value="${escapeHtml(m.id)}">${escapeHtml(m.name)} — ${escapeHtml(m.payType)} (${formatPeso(m.rate)})</option>`
+            )
+            .join("")
+        : `<option value="">Add a staff member first</option>`;
+      if (prevVal && members.some((m) => m.id === prevVal)) {
+        staffSelect.value = prevVal;
+      } else if (members.length) {
+        staffSelect.value = members[0].id;
+        syncPayrollFormFromSelectedStaff();
+      }
+      const dateInput = document.getElementById("payDateInput");
+      if (dateInput && !dateInput.value) dateInput.value = todayIsoDate();
+      updatePayrollPreview();
+    }
+
+    // Payroll Ledger Table
+    const q = (document.getElementById("payrollSearchInput")?.value || "").trim().toLowerCase();
+    const typeF = document.getElementById("payrollTypeFilter")?.value || "all";
+    const statusF = document.getElementById("payrollStatusFilter")?.value || "all";
+
+    const filteredPayouts = payouts.filter((p) => {
+      if (typeF !== "all" && p.payType !== typeF) return false;
+      const pStatus = p.paymentStatus === "Paid" ? "Paid" : "Unpaid";
+      if (statusF !== "all" && pStatus !== statusF) return false;
+      if (!q) return true;
+      return `${p.staffName} ${p.staffRole || ""} ${p.periodLabel || ""} ${p.date || ""} ${p.notes || ""}`.toLowerCase().includes(q);
+    });
+
+    const ledgerBody = document.getElementById("payrollLedgerBody");
+    if (ledgerBody) {
+      if (!filteredPayouts.length) {
+        ledgerBody.innerHTML = `<tr><td colspan="5" style="text-align:center; padding:26px; color:var(--text-muted);">No salary payout records match the current filters.</td></tr>`;
+      } else {
+        ledgerBody.innerHTML = filteredPayouts
+          .map((p) => {
+            const isWeekly = p.payType === "Per Week";
+            const isPaid = p.paymentStatus === "Paid";
+            const unitWord = isWeekly ? (Number(p.unitsWorked) === 1 ? "week" : "weeks") : (Number(p.unitsWorked) === 1 ? "day" : "days");
+            return `
+              <tr>
+                <td>
+                  <strong>${escapeHtml(p.date || "")}</strong>
+                  <div style="font-size:0.76rem; color:var(--text-muted);">${escapeHtml(p.periodLabel || "")}</div>
+                </td>
+                <td>
+                  <strong>${escapeHtml(p.staffName)}</strong>
+                  <div style="font-size:0.75rem; color:var(--text-secondary);">${escapeHtml(p.staffRole || "")}</div>
+                  <span class="pay-type-badge ${isWeekly ? "weekly" : "daily"}" style="margin-top:4px;">${escapeHtml(p.payType)}</span>
+                </td>
+                <td style="font-size:0.8rem;">
+                  <div>${escapeHtml(String(p.unitsWorked))} ${unitWord} × ${formatPeso(p.rate)}</div>
+                  ${Number(p.bonus) > 0 ? `<div style="color:var(--tone-green);">+ Bonus: ${formatPeso(p.bonus)}</div>` : ""}
+                  ${Number(p.deductions) > 0 ? `<div style="color:var(--tone-rose);">− Cash Advance: ${formatPeso(p.deductions)}</div>` : ""}
+                  ${p.notes ? `<div style="font-size:0.74rem; color:var(--text-muted); margin-top:3px;">${escapeHtml(p.notes)}</div>` : ""}
+                </td>
+                <td>
+                  <div class="price-cell-admin">
+                    <div class="price-pay-row">
+                      <strong>${formatPeso(p.netPay)}</strong>
+                      <span class="pay-pill ${isPaid ? "paid" : "unpaid"}">
+                        ${isPaid ? `✓ Paid${p.paymentMethod ? " • " + escapeHtml(p.paymentMethod) : ""}` : "Unpaid"}
+                      </span>
+                    </div>
+                    ${
+                      !isPaid
+                        ? `<div style="display:flex; gap:6px; flex-wrap:wrap;">
+                             <button type="button" class="mini-action-btn pay-cta" data-pay-payroll="${escapeHtml(p.id)}" data-pay-via="Cash">Pay Cash</button>
+                             <button type="button" class="mini-action-btn" data-pay-payroll="${escapeHtml(p.id)}" data-pay-via="GCash">Pay GCash</button>
+                           </div>`
+                        : `<button type="button" class="mini-action-btn" data-unpay-payroll="${escapeHtml(p.id)}">Mark Unpaid</button>`
+                    }
+                  </div>
+                </td>
+                <td>
+                  <button type="button" class="btn btn-ghost btn-sm" style="color:#fb7185;" data-del-payroll="${escapeHtml(p.id)}">Delete</button>
+                </td>
+              </tr>`;
+          })
+          .join("");
+      }
+    }
+  }
+
+  function exportPayrollCsv() {
+    if (!state.staffPayouts.length) {
+      showToast("No payroll records to export.");
+      return;
+    }
+    const headers = ["Date", "Period", "Staff Name", "Role", "Pay Schedule", "Rate (PHP)", "Units Worked", "Bonus (PHP)", "Cash Advance (PHP)", "Net Pay (PHP)", "Status", "Method", "Notes"];
+    const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const csv = [
+      headers.map(esc).join(","),
+      ...state.staffPayouts.map((p) =>
+        [p.date, p.periodLabel, p.staffName, p.staffRole, p.payType, p.rate, p.unitsWorked, p.bonus, p.deductions, p.netPay, p.paymentStatus, p.paymentMethod, p.notes].map(esc).join(",")
+      )
+    ].join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `bicutan-auto-exchange-payroll-${todayIsoDate()}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast("Payroll CSV exported!");
   }
 
   function renderFeedbacksView() {
@@ -2345,6 +2627,246 @@
 
     document.getElementById("exportAnalyticsCsvBtn")?.addEventListener("click", exportAnalyticsSummaryCsv);
     document.getElementById("printAnalyticsBtn")?.addEventListener("click", () => window.print());
+
+    // Staff Roster & Payroll Tracker Event Handlers (Owner Only)
+    function openStaffModal(member) {
+      document.getElementById("staffEditId").value = member ? member.id : "";
+      document.getElementById("staffModalTitle").textContent = member ? "Edit Staff Member" : "Add Staff Member";
+      document.getElementById("staffNameInput").value = member ? member.name : "";
+      document.getElementById("staffRoleInput").value = member ? member.role : "";
+      document.getElementById("staffPhoneInput").value = member ? member.phone || "" : "";
+      document.getElementById("staffPayTypeInput").value = member && member.payType === "Per Week" ? "Per Week" : "Per Day";
+      document.getElementById("staffRateInput").value = member ? member.rate : 600;
+      document.getElementById("staffStatusInput").value = member && member.status === "Inactive" ? "Inactive" : "Active";
+      document.getElementById("staffMemberModal").classList.add("open");
+    }
+
+    document.getElementById("openAddStaffBtn")?.addEventListener("click", () => openStaffModal(null));
+    document.getElementById("exportPayrollCsvBtn")?.addEventListener("click", exportPayrollCsv);
+    document.getElementById("staffPayTypeFilter")?.addEventListener("change", renderStaffPayrollView);
+    document.getElementById("payrollSearchInput")?.addEventListener("input", renderStaffPayrollView);
+    document.getElementById("payrollTypeFilter")?.addEventListener("change", renderStaffPayrollView);
+    document.getElementById("payrollStatusFilter")?.addEventListener("change", renderStaffPayrollView);
+
+    document.getElementById("payStaffSelect")?.addEventListener("change", syncPayrollFormFromSelectedStaff);
+    ["payScheduleType", "payUnitRate", "payUnitsWorked", "payBonusInput", "payDeductionsInput"].forEach((id) => {
+      document.getElementById(id)?.addEventListener("input", updatePayrollPreview);
+      document.getElementById(id)?.addEventListener("change", updatePayrollPreview);
+    });
+    document.getElementById("payEntryStatus")?.addEventListener("change", (e) => {
+      const wrap = document.getElementById("payEntryMethodWrap");
+      if (wrap) wrap.style.display = e.target.value === "Paid" ? "flex" : "none";
+    });
+
+    document.getElementById("staffMemberForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!isOwner()) return;
+      const editId = document.getElementById("staffEditId").value.trim();
+      const payload = {
+        name: document.getElementById("staffNameInput").value.trim(),
+        role: document.getElementById("staffRoleInput").value.trim(),
+        phone: document.getElementById("staffPhoneInput").value.trim(),
+        payType: document.getElementById("staffPayTypeInput").value === "Per Week" ? "Per Week" : "Per Day",
+        rate: Math.max(0, Math.round(Number(document.getElementById("staffRateInput").value || 0))),
+        status: document.getElementById("staffStatusInput").value === "Inactive" ? "Inactive" : "Active"
+      };
+      if (!payload.name || !payload.role) return;
+
+      if (state.apiAvailable) {
+        const res = await fetch(editId ? `/api/staff/${encodeURIComponent(editId)}` : "/api/staff", {
+          method: editId ? "PATCH" : "POST",
+          headers: authHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify(payload)
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.store) {
+            state.staffMembers = data.store.members || [];
+            state.staffPayouts = data.store.payouts || [];
+          }
+        }
+      } else {
+        if (editId) {
+          const m = state.staffMembers.find((x) => x.id === editId);
+          if (m) Object.assign(m, payload);
+        } else {
+          state.staffMembers.unshift({ id: `STF-${Date.now()}`, ...payload, createdAt: new Date().toISOString() });
+        }
+        writeLocalStaffStore({ members: state.staffMembers, payouts: state.staffPayouts });
+      }
+      document.getElementById("staffMemberModal").classList.remove("open");
+      renderStaffPayrollView();
+      showToast(editId ? `${payload.name} updated!` : `${payload.name} added to staff roster!`);
+    });
+
+    document.getElementById("payrollEntryForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!isOwner()) return;
+      const staffId = document.getElementById("payStaffSelect").value;
+      const staff = state.staffMembers.find((m) => m.id === staffId);
+      if (!staff) {
+        showToast("Please add and select a staff member first.");
+        return;
+      }
+      const payType = document.getElementById("payScheduleType").value === "Per Week" ? "Per Week" : "Per Day";
+      const rate = Math.max(0, Math.round(Number(document.getElementById("payUnitRate").value || 0)));
+      const unitsWorked = Math.max(0, Number(document.getElementById("payUnitsWorked").value || 0));
+      const bonus = Math.max(0, Math.round(Number(document.getElementById("payBonusInput").value || 0)));
+      const deductions = Math.max(0, Math.round(Number(document.getElementById("payDeductionsInput").value || 0)));
+      const paymentStatus = document.getElementById("payEntryStatus").value === "Paid" ? "Paid" : "Unpaid";
+      const paymentMethod = paymentStatus === "Paid" ? document.getElementById("payEntryMethod").value : "";
+      const date = document.getElementById("payDateInput").value || todayIsoDate();
+      const periodLabel = document.getElementById("payPeriodLabel").value.trim() || `${payType === "Per Week" ? "Weekly Payroll" : "Daily Shift"} (${date})`;
+      const notes = document.getElementById("payEntryNotes").value.trim();
+
+      const payload = {
+        staffId: staff.id,
+        staffName: staff.name,
+        staffRole: staff.role,
+        payType,
+        rate,
+        unitsWorked,
+        bonus,
+        deductions,
+        date,
+        periodLabel,
+        paymentStatus,
+        paymentMethod,
+        notes
+      };
+
+      if (state.apiAvailable) {
+        const res = await fetch("/api/payroll", {
+          method: "POST",
+          headers: authHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify(payload)
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.store) {
+            state.staffMembers = data.store.members || [];
+            state.staffPayouts = data.store.payouts || [];
+          }
+        }
+      } else {
+        const netPay = Math.max(0, Math.round(rate * unitsWorked + bonus - deductions));
+        state.staffPayouts.unshift({ id: `PAY-${Date.now()}`, ...payload, netPay, createdAt: new Date().toISOString() });
+        writeLocalStaffStore({ members: state.staffMembers, payouts: state.staffPayouts });
+      }
+
+      document.getElementById("payBonusInput").value = "0";
+      document.getElementById("payDeductionsInput").value = "0";
+      document.getElementById("payPeriodLabel").value = "";
+      document.getElementById("payEntryNotes").value = "";
+      document.getElementById("payUnitsWorked").value = "1";
+      renderStaffPayrollView();
+      showToast(`Salary payout recorded for ${staff.name}!`);
+    });
+
+    // Staff Roster & Payroll Ledger delegated actions
+    document.getElementById("view-staff")?.addEventListener("click", async (e) => {
+      if (!isOwner()) return;
+      const quickPayBtn = e.target.closest("[data-quick-pay-staff]");
+      if (quickPayBtn) {
+        const id = quickPayBtn.dataset.quickPayStaff;
+        const sel = document.getElementById("payStaffSelect");
+        if (sel) {
+          sel.value = id;
+          syncPayrollFormFromSelectedStaff();
+          document.getElementById("payUnitsWorked")?.focus();
+        }
+        return;
+      }
+      const editBtn = e.target.closest("[data-edit-staff]");
+      if (editBtn) {
+        const m = state.staffMembers.find((x) => x.id === editBtn.dataset.editStaff);
+        if (m) openStaffModal(m);
+        return;
+      }
+      const delStaffBtn = e.target.closest("[data-del-staff]");
+      if (delStaffBtn) {
+        const id = delStaffBtn.dataset.delStaff;
+        if (!window.confirm("Remove this staff member from the active roster?")) return;
+        if (state.apiAvailable) {
+          const res = await fetch(`/api/staff/${encodeURIComponent(id)}`, { method: "DELETE", headers: authHeaders() });
+          if (res.ok) {
+            const data = await res.json();
+            if (data.store) {
+              state.staffMembers = data.store.members || [];
+              state.staffPayouts = data.store.payouts || [];
+            }
+          }
+        } else {
+          state.staffMembers = state.staffMembers.filter((m) => m.id !== id);
+          writeLocalStaffStore({ members: state.staffMembers, payouts: state.staffPayouts });
+        }
+        renderStaffPayrollView();
+        showToast("Staff member removed.");
+        return;
+      }
+      const payNowBtn = e.target.closest("[data-pay-payroll]");
+      if (payNowBtn) {
+        const id = payNowBtn.dataset.payPayroll;
+        const method = payNowBtn.dataset.payVia === "GCash" ? "GCash" : "Cash";
+        if (state.apiAvailable) {
+          const res = await fetch(`/api/payroll/${encodeURIComponent(id)}`, {
+            method: "PATCH",
+            headers: authHeaders({ "Content-Type": "application/json" }),
+            body: JSON.stringify({ paymentStatus: "Paid", paymentMethod: method })
+          });
+          if (res.ok) {
+            const data = await res.json();
+            if (data.store) state.staffPayouts = data.store.payouts || [];
+          }
+        } else {
+          const p = state.staffPayouts.find((x) => x.id === id);
+          if (p) { p.paymentStatus = "Paid"; p.paymentMethod = method; }
+          writeLocalStaffStore({ members: state.staffMembers, payouts: state.staffPayouts });
+        }
+        renderStaffPayrollView();
+        showToast(`Salary marked Paid via ${method}!`);
+        return;
+      }
+      const unpayBtn = e.target.closest("[data-unpay-payroll]");
+      if (unpayBtn) {
+        const id = unpayBtn.dataset.unpayPayroll;
+        if (state.apiAvailable) {
+          const res = await fetch(`/api/payroll/${encodeURIComponent(id)}`, {
+            method: "PATCH",
+            headers: authHeaders({ "Content-Type": "application/json" }),
+            body: JSON.stringify({ paymentStatus: "Unpaid" })
+          });
+          if (res.ok) {
+            const data = await res.json();
+            if (data.store) state.staffPayouts = data.store.payouts || [];
+          }
+        } else {
+          const p = state.staffPayouts.find((x) => x.id === id);
+          if (p) { p.paymentStatus = "Unpaid"; p.paymentMethod = ""; }
+          writeLocalStaffStore({ members: state.staffMembers, payouts: state.staffPayouts });
+        }
+        renderStaffPayrollView();
+        showToast("Salary marked Unpaid.");
+        return;
+      }
+      const delPayBtn = e.target.closest("[data-del-payroll]");
+      if (delPayBtn) {
+        const id = delPayBtn.dataset.delPayroll;
+        if (!window.confirm("Delete this salary payout record?")) return;
+        if (state.apiAvailable) {
+          const res = await fetch(`/api/payroll/${encodeURIComponent(id)}`, { method: "DELETE", headers: authHeaders() });
+          if (res.ok) {
+            const data = await res.json();
+            if (data.store) state.staffPayouts = data.store.payouts || [];
+          }
+        } else {
+          state.staffPayouts = state.staffPayouts.filter((x) => x.id !== id);
+          writeLocalStaffStore({ members: state.staffMembers, payouts: state.staffPayouts });
+        }
+        renderStaffPayrollView();
+        showToast("Payroll record deleted.");
+      }
+    });
 
     // Owner Bay Slot Capacity Selector
     document.getElementById("slotCapacitySelect")?.addEventListener("change", (e) => {

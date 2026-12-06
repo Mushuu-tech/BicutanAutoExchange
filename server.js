@@ -24,6 +24,7 @@ const FEEDBACKS_FILE = path.join(DATA_DIR, "feedbacks.json");
 const PRICING_FILE = path.join(DATA_DIR, "pricing.json");
 const SMS_CONFIG_FILE = path.join(DATA_DIR, "sms-config.json");
 const SHOP_SETTINGS_FILE = path.join(DATA_DIR, "shop-settings.json");
+const STAFF_FILE = path.join(DATA_DIR, "staff.json");
 const GALLERY_FILE = path.join(DATA_DIR, "gallery.json");
 const UPLOADS_DIR = path.join(PUBLIC_DIR, "assets", "gallery", "uploads");
 
@@ -406,6 +407,147 @@ function computeFeedbackStats(list) {
     average: count ? Number((sum / count).toFixed(1)) : 0,
     breakdown
   };
+}
+
+function readStaffStore() {
+  ensureDataStore();
+  if (!fs.existsSync(STAFF_FILE)) {
+    const isoDateOffset = (days) => {
+      const d = new Date(Date.now() + days * 86400000);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    };
+    const today = isoDateOffset(0);
+    const yesterday = isoDateOffset(-1);
+    const nowIso = new Date().toISOString();
+
+    const seed = {
+      members: [
+        {
+          id: "STF-101",
+          name: "Marco Reyes",
+          role: "Lead Detailer",
+          phone: "0917 440 8121",
+          payType: "Per Week",
+          rate: 4500,
+          status: "Active",
+          createdAt: nowIso
+        },
+        {
+          id: "STF-102",
+          name: "Jayson Mendoza",
+          role: "Senior Carwash Technician",
+          phone: "0918 612 3094",
+          payType: "Per Day",
+          rate: 650,
+          status: "Active",
+          createdAt: nowIso
+        },
+        {
+          id: "STF-103",
+          name: "Carlo Bautista",
+          role: "Carwash & Moto Specialist",
+          phone: "0995 218 7743",
+          payType: "Per Day",
+          rate: 600,
+          status: "Active",
+          createdAt: nowIso
+        },
+        {
+          id: "STF-104",
+          name: "Elena Cruz",
+          role: "Counter Cashier & Dispatcher",
+          phone: "0917 903 5512",
+          payType: "Per Week",
+          rate: 4200,
+          status: "Active",
+          createdAt: nowIso
+        }
+      ],
+      payouts: [
+        {
+          id: "PAY-3001",
+          staffId: "STF-101",
+          staffName: "Marco Reyes",
+          staffRole: "Lead Detailer",
+          payType: "Per Week",
+          rate: 4500,
+          unitsWorked: 1,
+          bonus: 500,
+          deductions: 0,
+          netPay: 5000,
+          periodLabel: "Weekly Payroll (Full Week)",
+          date: yesterday,
+          paymentStatus: "Paid",
+          paymentMethod: "GCash",
+          notes: "Includes PHP 500 ceramic detailing bonus.",
+          createdAt: nowIso
+        },
+        {
+          id: "PAY-3002",
+          staffId: "STF-102",
+          staffName: "Jayson Mendoza",
+          staffRole: "Senior Carwash Technician",
+          payType: "Per Day",
+          rate: 650,
+          unitsWorked: 1,
+          bonus: 100,
+          deductions: 0,
+          netPay: 750,
+          periodLabel: `Daily Shift (${today})`,
+          date: today,
+          paymentStatus: "Paid",
+          paymentMethod: "Cash",
+          notes: "Full shift + Home Service assist incentive.",
+          createdAt: nowIso
+        },
+        {
+          id: "PAY-3003",
+          staffId: "STF-103",
+          staffName: "Carlo Bautista",
+          staffRole: "Carwash & Moto Specialist",
+          payType: "Per Day",
+          rate: 600,
+          unitsWorked: 1,
+          bonus: 0,
+          deductions: 200,
+          netPay: 400,
+          periodLabel: `Daily Shift (${today})`,
+          date: today,
+          paymentStatus: "Unpaid",
+          paymentMethod: "",
+          notes: "Less PHP 200 morning cash advance.",
+          createdAt: nowIso
+        }
+      ]
+    };
+    fs.writeFileSync(STAFF_FILE, JSON.stringify(seed, null, 2), "utf8");
+    return seed;
+  }
+  try {
+    const parsed = JSON.parse(fs.readFileSync(STAFF_FILE, "utf8"));
+    return {
+      members: Array.isArray(parsed.members) ? parsed.members : [],
+      payouts: Array.isArray(parsed.payouts) ? parsed.payouts : []
+    };
+  } catch {
+    return { members: [], payouts: [] };
+  }
+}
+
+function writeStaffStore(store) {
+  ensureDataStore();
+  fs.writeFileSync(
+    STAFF_FILE,
+    JSON.stringify(
+      {
+        members: Array.isArray(store.members) ? store.members : [],
+        payouts: Array.isArray(store.payouts) ? store.payouts : []
+      },
+      null,
+      2
+    ),
+    "utf8"
+  );
 }
 
 function readShopSettings() {
@@ -957,6 +1099,165 @@ const server = http.createServer(async (req, res) => {
     } catch (err) {
       return sendJson(res, 400, { error: err.message });
     }
+  }
+
+  // ==================== STAFF RECORDS & SALARY PAYROLL API (OWNER ONLY) ====================
+  if (req.method === "GET" && pathname === "/api/staff") {
+    if (!requireAuth(req, res, "owner")) return;
+    return sendJson(res, 200, readStaffStore());
+  }
+
+  if (req.method === "POST" && pathname === "/api/staff") {
+    if (!requireAuth(req, res, "owner")) return;
+    try {
+      const body = await parseBody(req);
+      const name = String(body.name || "").trim();
+      const role = String(body.role || "").trim();
+      const payType = body.payType === "Per Week" ? "Per Week" : "Per Day";
+      const rate = Math.max(0, Math.round(Number(body.rate || 0)));
+      if (!name || !role) {
+        return sendJson(res, 400, { error: "Staff name and role are required." });
+      }
+      const store = readStaffStore();
+      const member = {
+        id: `STF-${Date.now().toString().slice(-5)}-${Math.floor(10 + Math.random() * 89)}`,
+        name,
+        role,
+        phone: String(body.phone || "").trim(),
+        payType,
+        rate,
+        status: body.status === "Inactive" ? "Inactive" : "Active",
+        createdAt: new Date().toISOString()
+      };
+      store.members.unshift(member);
+      writeStaffStore(store);
+      return sendJson(res, 201, { member, store });
+    } catch (err) {
+      return sendJson(res, 400, { error: err.message });
+    }
+  }
+
+  if (req.method === "PATCH" && pathname.startsWith("/api/staff/")) {
+    if (!requireAuth(req, res, "owner")) return;
+    const id = decodeURIComponent(pathname.replace("/api/staff/", ""));
+    try {
+      const body = await parseBody(req);
+      const store = readStaffStore();
+      const target = store.members.find((m) => m.id === id);
+      if (!target) return sendJson(res, 404, { error: "Staff member not found." });
+      if (body.name !== undefined && String(body.name).trim()) target.name = String(body.name).trim();
+      if (body.role !== undefined && String(body.role).trim()) target.role = String(body.role).trim();
+      if (body.phone !== undefined) target.phone = String(body.phone).trim();
+      if (body.payType !== undefined) target.payType = body.payType === "Per Week" ? "Per Week" : "Per Day";
+      if (body.rate !== undefined && Number.isFinite(Number(body.rate))) {
+        target.rate = Math.max(0, Math.round(Number(body.rate)));
+      }
+      if (body.status !== undefined) target.status = body.status === "Inactive" ? "Inactive" : "Active";
+      writeStaffStore(store);
+      return sendJson(res, 200, { member: target, store });
+    } catch (err) {
+      return sendJson(res, 400, { error: err.message });
+    }
+  }
+
+  if (req.method === "DELETE" && pathname.startsWith("/api/staff/")) {
+    if (!requireAuth(req, res, "owner")) return;
+    const id = decodeURIComponent(pathname.replace("/api/staff/", ""));
+    const store = readStaffStore();
+    const before = store.members.length;
+    store.members = store.members.filter((m) => m.id !== id);
+    if (store.members.length === before) return sendJson(res, 404, { error: "Staff member not found." });
+    writeStaffStore(store);
+    return sendJson(res, 200, { deleted: true, id, store });
+  }
+
+  if (req.method === "POST" && pathname === "/api/payroll") {
+    if (!requireAuth(req, res, "owner")) return;
+    try {
+      const body = await parseBody(req);
+      const store = readStaffStore();
+      const staff = store.members.find((m) => m.id === String(body.staffId || ""));
+      const staffName = String(body.staffName || staff?.name || "").trim();
+      if (!staffName) return sendJson(res, 400, { error: "Please select a staff member." });
+
+      const payType = body.payType === "Per Week" ? "Per Week" : "Per Day";
+      const rate = Math.max(0, Math.round(Number(body.rate ?? staff?.rate ?? 0)));
+      const unitsWorked = Math.max(0, Number(body.unitsWorked ?? 1));
+      const bonus = Math.max(0, Math.round(Number(body.bonus || 0)));
+      const deductions = Math.max(0, Math.round(Number(body.deductions || 0)));
+      const netPay = Math.max(0, Math.round(rate * unitsWorked + bonus - deductions));
+      const paymentStatus = body.paymentStatus === "Paid" ? "Paid" : "Unpaid";
+      const validMethods = ["Cash", "GCash"];
+      const paymentMethod =
+        paymentStatus === "Paid" && validMethods.includes(String(body.paymentMethod || ""))
+          ? String(body.paymentMethod)
+          : paymentStatus === "Paid"
+            ? "Cash"
+            : "";
+
+      const payout = {
+        id: `PAY-${Date.now().toString().slice(-6)}-${Math.floor(10 + Math.random() * 89)}`,
+        staffId: staff ? staff.id : String(body.staffId || ""),
+        staffName,
+        staffRole: String(body.staffRole || staff?.role || "").trim(),
+        payType,
+        rate,
+        unitsWorked,
+        bonus,
+        deductions,
+        netPay,
+        periodLabel: String(body.periodLabel || "").trim() || `${payType} (${body.date || new Date().toISOString().slice(0, 10)})`,
+        date: String(body.date || new Date().toISOString().slice(0, 10)),
+        paymentStatus,
+        paymentMethod,
+        notes: String(body.notes || "").trim(),
+        createdAt: new Date().toISOString()
+      };
+
+      store.payouts.unshift(payout);
+      writeStaffStore(store);
+      return sendJson(res, 201, { payout, store });
+    } catch (err) {
+      return sendJson(res, 400, { error: err.message });
+    }
+  }
+
+  if (req.method === "PATCH" && pathname.startsWith("/api/payroll/")) {
+    if (!requireAuth(req, res, "owner")) return;
+    const id = decodeURIComponent(pathname.replace("/api/payroll/", ""));
+    try {
+      const body = await parseBody(req);
+      const store = readStaffStore();
+      const target = store.payouts.find((p) => p.id === id);
+      if (!target) return sendJson(res, 404, { error: "Payroll entry not found." });
+      if (body.paymentStatus !== undefined) {
+        const nextStatus = body.paymentStatus === "Paid" ? "Paid" : "Unpaid";
+        target.paymentStatus = nextStatus;
+        if (nextStatus === "Paid") {
+          const validMethods = ["Cash", "GCash"];
+          target.paymentMethod = validMethods.includes(String(body.paymentMethod || ""))
+            ? String(body.paymentMethod)
+            : target.paymentMethod || "Cash";
+        } else {
+          target.paymentMethod = "";
+        }
+      }
+      writeStaffStore(store);
+      return sendJson(res, 200, { payout: target, store });
+    } catch (err) {
+      return sendJson(res, 400, { error: err.message });
+    }
+  }
+
+  if (req.method === "DELETE" && pathname.startsWith("/api/payroll/")) {
+    if (!requireAuth(req, res, "owner")) return;
+    const id = decodeURIComponent(pathname.replace("/api/payroll/", ""));
+    const store = readStaffStore();
+    const before = store.payouts.length;
+    store.payouts = store.payouts.filter((p) => p.id !== id);
+    if (store.payouts.length === before) return sendJson(res, 404, { error: "Payroll entry not found." });
+    writeStaffStore(store);
+    return sendJson(res, 200, { deleted: true, id, store });
   }
 
   // ==================== SMS NOTIFICATIONS API ====================

@@ -8,9 +8,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;0,800;1,700;1,800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css?v=20261206o" />
-  <link rel="stylesheet" href="css/admin.css?v=20261206o" />
-  <script src="js/theme.js?v=20261206o"></script>
+  <link rel="stylesheet" href="css/styles.css?v=20261206p" />
+  <link rel="stylesheet" href="css/admin.css?v=20261206p" />
+  <script src="js/theme.js?v=20261206p"></script>
 </head>
 <body class="admin-body">
 
@@ -115,6 +115,12 @@
               <line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>
             </svg>
             Analytics &amp; Reports
+          </button>
+          <button type="button" class="sidebar-link owner-only-nav" data-view="staff" id="navStaffBtn">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+            </svg>
+            Staff &amp; Payroll
           </button>
           <button type="button" class="sidebar-link" data-view="feedbacks">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -537,6 +543,178 @@
           </div>
         </section>
 
+        <!-- ==================== VIEW 2D: STAFF RECORDS & SALARY TRACKER (OWNER ONLY) ==================== -->
+        <section class="admin-view" id="view-staff">
+          <div class="price-editor-banner">
+            <div>
+              <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                <strong style="font-size: 1rem;">Staff Roster &amp; Salary Tracker (Per Day &amp; Per Week)</strong>
+                <span class="status-badge status-confirmed">Owner Only Access</span>
+              </div>
+              <p style="font-size: 0.84rem; color: var(--text-muted); margin-top: 4px;">
+                Manage carwash &amp; detailing crew records, configure <strong>Per Day</strong> or <strong>Per Week</strong> rates, log bonuses or cash advances, and track Cash / GCash salary payouts.
+              </p>
+            </div>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+              <button type="button" class="btn btn-outline btn-sm" id="exportPayrollCsvBtn">Export Payroll CSV</button>
+              <button type="button" class="btn btn-primary btn-sm" id="openAddStaffBtn">+ Add Staff Member</button>
+            </div>
+          </div>
+
+          <div class="admin-kpis" id="staffKpis"></div>
+
+          <!-- Top Split: Staff Roster + Quick Record Salary Payout -->
+          <div class="overview-split pricing-split" style="margin-bottom: 20px;">
+            <!-- Left: Staff Roster Table -->
+            <div class="dashboard-panel">
+              <div class="dashboard-panel-head">
+                <h3 class="dashboard-panel-title">Staff Roster &amp; Pay Rates</h3>
+                <select class="form-select" id="staffPayTypeFilter" style="width: auto; min-width: 145px; padding: 7px 10px; font-size: 0.82rem;">
+                  <option value="all">All Pay Types</option>
+                  <option value="Per Day">Per Day Only</option>
+                  <option value="Per Week">Per Week Only</option>
+                </select>
+              </div>
+              <div class="table-scroll">
+                <table class="admin-table">
+                  <thead>
+                    <tr>
+                      <th>Staff Member</th>
+                      <th>Pay Schedule &amp; Rate</th>
+                      <th>Status</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody id="staffRosterBody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Right: Quick Record Salary Payout Form -->
+            <div class="dashboard-panel">
+              <h3 class="dashboard-panel-title" style="margin-bottom: 14px;">Record Daily / Weekly Salary</h3>
+              <form id="payrollEntryForm" style="display: flex; flex-direction: column; gap: 12px;">
+                <div class="form-group">
+                  <label class="form-label" for="payStaffSelect">Staff Member *</label>
+                  <select class="form-select" id="payStaffSelect" required></select>
+                </div>
+
+                <div class="form-grid">
+                  <div class="form-group">
+                    <label class="form-label" for="payScheduleType">Pay Basis *</label>
+                    <select class="form-select" id="payScheduleType">
+                      <option value="Per Day">Per Day</option>
+                      <option value="Per Week">Per Week</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="payUnitRate">Base Rate (₱) *</label>
+                    <input type="number" min="0" step="1" class="form-input" id="payUnitRate" value="600" required />
+                  </div>
+                </div>
+
+                <div class="form-grid">
+                  <div class="form-group">
+                    <label class="form-label" for="payUnitsWorked" id="payUnitsLabel">Days Worked *</label>
+                    <input type="number" min="0" step="0.5" class="form-input" id="payUnitsWorked" value="1" required />
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="payDateInput">Payout Date *</label>
+                    <input type="date" class="form-input" id="payDateInput" required />
+                  </div>
+                </div>
+
+                <div class="form-group">
+                  <label class="form-label" for="payPeriodLabel">Coverage Period (Optional)</label>
+                  <input type="text" class="form-input" id="payPeriodLabel" placeholder="e.g. Daily Shift (Dec 6) or Week of Dec 1–7" />
+                </div>
+
+                <div class="form-grid">
+                  <div class="form-group">
+                    <label class="form-label" for="payBonusInput">Bonus / Overtime (₱)</label>
+                    <input type="number" min="0" step="1" class="form-input" id="payBonusInput" value="0" />
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="payDeductionsInput">Cash Advance / Vale (₱)</label>
+                    <input type="number" min="0" step="1" class="form-input" id="payDeductionsInput" value="0" />
+                  </div>
+                </div>
+
+                <div class="form-grid">
+                  <div class="form-group">
+                    <label class="form-label" for="payEntryStatus">Payout Status</label>
+                    <select class="form-select" id="payEntryStatus">
+                      <option value="Paid" selected>Paid</option>
+                      <option value="Unpaid">Unpaid / Pending</option>
+                    </select>
+                  </div>
+                  <div class="form-group" id="payEntryMethodWrap">
+                    <label class="form-label" for="payEntryMethod">Payment Method</label>
+                    <select class="form-select" id="payEntryMethod">
+                      <option value="Cash" selected>Cash</option>
+                      <option value="GCash">GCash</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="form-group">
+                  <label class="form-label" for="payEntryNotes">Notes (Optional)</label>
+                  <input type="text" class="form-input" id="payEntryNotes" placeholder="e.g. Detailing incentive or cash advance note" />
+                </div>
+
+                <div class="payroll-net-box">
+                  <div>
+                    <div style="font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted);">
+                      Calculated Net Salary
+                    </div>
+                    <div style="font-size: 0.76rem; color: var(--text-muted);" id="payFormulaPreview">1 day × ₱600</div>
+                  </div>
+                  <div class="payroll-net-val" id="payNetPreview">₱600</div>
+                </div>
+
+                <button type="submit" class="btn btn-primary" id="submitPayrollBtn" style="width: 100%;">
+                  Record Salary Payout
+                </button>
+              </form>
+            </div>
+          </div>
+
+          <!-- Bottom: Salary & Payout History Ledger -->
+          <div class="dashboard-panel">
+            <div class="dashboard-panel-head">
+              <h3 class="dashboard-panel-title">Salary &amp; Payout History</h3>
+              <div class="filters-bar" style="margin-bottom: 0;">
+                <input type="text" class="form-input" id="payrollSearchInput" placeholder="Search staff or period..." style="min-width: 190px; padding: 8px 12px; font-size: 0.84rem;" />
+                <select class="form-select" id="payrollTypeFilter" style="min-width: 135px; padding: 8px 10px; font-size: 0.84rem;">
+                  <option value="all">All Schedules</option>
+                  <option value="Per Day">Per Day</option>
+                  <option value="Per Week">Per Week</option>
+                </select>
+                <select class="form-select" id="payrollStatusFilter" style="min-width: 135px; padding: 8px 10px; font-size: 0.84rem;">
+                  <option value="all">All Statuses</option>
+                  <option value="Paid">Paid Only</option>
+                  <option value="Unpaid">Unpaid Only</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="table-scroll">
+              <table class="admin-table">
+                <thead>
+                  <tr>
+                    <th>Date &amp; Period</th>
+                    <th>Staff &amp; Schedule</th>
+                    <th>Computation Breakdown</th>
+                    <th>Net Pay &amp; Status</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody id="payrollLedgerBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
         <!-- ==================== VIEW 3: CUSTOMER FEEDBACKS ==================== -->
         <section class="admin-view" id="view-feedbacks">
           <div class="admin-kpis" id="feedbackKpis"></div>
@@ -890,6 +1068,59 @@
     </div>
   </div>
 
+  <!-- Modal: Add / Edit Staff Member -->
+  <div class="modal-backdrop" id="staffMemberModal" role="dialog" aria-modal="true" aria-labelledby="staffModalTitle">
+    <div class="modal-dialog" style="max-width: 480px;">
+      <button type="button" class="modal-close" data-close-admin-modal="staffMemberModal" aria-label="Close">&times;</button>
+      <span class="eyebrow">Crew Management</span>
+      <h3 id="staffModalTitle" style="font-family: var(--font-display); font-size: 1.9rem; font-style: italic; text-transform: uppercase;">
+        Add Staff Member
+      </h3>
+
+      <form id="staffMemberForm" style="margin-top: 16px; display: flex; flex-direction: column; gap: 14px;">
+        <input type="hidden" id="staffEditId" value="" />
+        <div class="form-group">
+          <label class="form-label" for="staffNameInput">Full Name *</label>
+          <input type="text" class="form-input" id="staffNameInput" placeholder="e.g. Marco Reyes" required />
+        </div>
+        <div class="form-grid">
+          <div class="form-group">
+            <label class="form-label" for="staffRoleInput">Position / Role *</label>
+            <input type="text" class="form-input" id="staffRoleInput" placeholder="e.g. Carwash Technician" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="staffPhoneInput">Mobile Number</label>
+            <input type="tel" class="form-input" id="staffPhoneInput" placeholder="e.g. 0917 123 4567" />
+          </div>
+        </div>
+        <div class="form-grid">
+          <div class="form-group">
+            <label class="form-label" for="staffPayTypeInput">Salary Schedule *</label>
+            <select class="form-select" id="staffPayTypeInput">
+              <option value="Per Day">Per Day</option>
+              <option value="Per Week">Per Week</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="staffRateInput">Rate (₱ PHP) *</label>
+            <input type="number" min="0" step="1" class="form-input" id="staffRateInput" placeholder="e.g. 600 or 4200" required />
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="staffStatusInput">Employment Status</label>
+          <select class="form-select" id="staffStatusInput">
+            <option value="Active">Active</option>
+            <option value="Inactive">Inactive</option>
+          </select>
+        </div>
+        <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 6px;">
+          <button type="button" class="btn btn-ghost" data-close-admin-modal="staffMemberModal">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="saveStaffMemberBtn">Save Staff Member</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Modal: Record / Update Payment -->
   <div class="modal-backdrop" id="paymentModal" role="dialog" aria-modal="true" aria-labelledby="paymentModalTitle">
     <div class="modal-dialog" style="max-width: 460px;">
@@ -986,9 +1217,9 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="js/config.js?v=20261206o"></script>
-  <script src="js/pricing-data.js?v=20261206o"></script>
-  <script src="js/qrcode-gen.js?v=20261206o"></script>
-  <script src="js/admin.js?v=20261206o"></script>
+  <script src="js/config.js?v=20261206p"></script>
+  <script src="js/pricing-data.js?v=20261206p"></script>
+  <script src="js/qrcode-gen.js?v=20261206p"></script>
+  <script src="js/admin.js?v=20261206p"></script>
 </body>
 </html>
