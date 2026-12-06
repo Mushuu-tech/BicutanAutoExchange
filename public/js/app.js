@@ -134,26 +134,7 @@
     } catch {
       // ignore
     }
-    return [
-      {
-        id: "FB-1001",
-        customerName: "Paolo Mendoza",
-        rating: 5,
-        services: ["Full Detailing Package", "Back to Zero"],
-        vehicleType: "Midsize SUV",
-        comment: "My Fortuner came out spotless! The interior looks brand new again and the ceramic coating gloss is incredible.",
-        createdAt: new Date(Date.now() - 86400000 * 3).toISOString()
-      },
-      {
-        id: "FB-1002",
-        customerName: "Jennica Cruz",
-        rating: 5,
-        services: ["Hand Wax (Free Wash)", "Glass Acid Rain Removal"],
-        vehicleType: "Subcompact Sedan",
-        comment: "Removed every acid rain watermark on my Vios windshield. Friendly staff and fast, thorough work.",
-        createdAt: new Date(Date.now() - 86400000 * 2).toISOString()
-      }
-    ];
+    return [];
   }
 
   function writeLocalFeedbacks(list) {
@@ -1189,7 +1170,7 @@
     });
     return {
       count,
-      average: count ? (sum / count).toFixed(1) : "5.0",
+      average: count ? (sum / count).toFixed(1) : "0.0",
       breakdown
     };
   }
@@ -1224,8 +1205,8 @@
       .join("");
 
     summaryEl.innerHTML = `
-      <div class="rating-big-score">${escapeHtml(stats.average)}</div>
-      <div class="stars-row" style="margin: 8px 0 4px;">${renderStarsText(Math.round(Number(stats.average)))}</div>
+      <div class="rating-big-score">${stats.count ? escapeHtml(stats.average) : "—"}</div>
+      <div class="stars-row" style="margin: 8px 0 4px;">${stats.count ? renderStarsText(Math.round(Number(stats.average))) : "☆☆☆☆☆"}</div>
       <div style="font-size: 0.84rem; color: var(--text-muted);">
         Based on <strong>${stats.count}</strong> customer ${stats.count === 1 ? "review" : "reviews"}
       </div>

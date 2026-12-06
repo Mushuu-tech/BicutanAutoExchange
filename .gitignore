@@ -6,6 +6,7 @@ node_modules/
 # Sensitive / Runtime Local Data (auto-created by server.js on boot)
 data/sms-config.json
 data/bookings.json
+data/feedbacks.json
 data/staff.json
 public/assets/gallery/uploads/
 
