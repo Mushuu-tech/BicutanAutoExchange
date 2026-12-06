@@ -14,8 +14,7 @@ const { URL } = require("url");
 
 const PORT = Number(process.env.PORT) || 3000;
 const OWNER_PIN = String(process.env.OWNER_PIN || "842906").trim();
-const STAFF_PIN = String(process.env.STAFF_PIN || "519034").trim();
-const ACTIVE_SESSIONS = new Map(); // token -> { role, createdAt }
+const ACTIVE_SESSIONS = new Map(); // token -> { role, adminId, adminName, createdAt }
 const LOGIN_ATTEMPTS = new Map(); // ip -> { count, blockedUntil }
 const PUBLIC_DIR = path.join(__dirname, "public");
 const DATA_DIR = path.join(__dirname, "data");
@@ -91,8 +90,10 @@ function ensureDataStore() {
         ],
         estimatedTotal: 650,
         status: "In Bay",
-        handledBy: "Jayson Mendoza",
-        handledById: "STF-102",
+        assignedCrew: "Jayson Mendoza",
+        assignedCrewId: "STF-102",
+        handledBy: "Elena Cruz",
+        handledById: "ADM-101",
         paymentStatus: "Unpaid",
         paymentMethod: "",
         paidAt: null,
@@ -147,8 +148,10 @@ function ensureDataStore() {
         ],
         estimatedTotal: 1700,
         status: "Ready",
-        handledBy: "Marco Reyes",
-        handledById: "STF-101",
+        assignedCrew: "Marco Reyes",
+        assignedCrewId: "STF-101",
+        handledBy: "Elena Cruz",
+        handledById: "ADM-101",
         smsNotified: true,
         smsNotifiedAt: nowIso,
         paymentStatus: "Unpaid",
@@ -178,8 +181,10 @@ function ensureDataStore() {
         estimatedTotal: 14500,
         priceAdjusted: true,
         status: "In Bay",
-        handledBy: "Marco Reyes",
-        handledById: "STF-101",
+        assignedCrew: "Marco Reyes",
+        assignedCrewId: "STF-101",
+        handledBy: "Owner / Admin",
+        handledById: "owner",
         paymentStatus: "Paid",
         paymentMethod: "GCash",
         paidAt: nowIso,
@@ -206,8 +211,10 @@ function ensureDataStore() {
         ],
         estimatedTotal: 130,
         status: "Completed",
-        handledBy: "Carlo Bautista",
-        handledById: "STF-103",
+        assignedCrew: "Carlo Bautista",
+        assignedCrewId: "STF-103",
+        handledBy: "Elena Cruz",
+        handledById: "ADM-101",
         paymentStatus: "Paid",
         paymentMethod: "Cash",
         paidAt: nowIso,
@@ -260,8 +267,10 @@ function ensureDataStore() {
         ],
         estimatedTotal: 150,
         status: "Completed",
-        handledBy: "Carlo Bautista",
-        handledById: "STF-103",
+        assignedCrew: "Carlo Bautista",
+        assignedCrewId: "STF-103",
+        handledBy: "Paolo Diaz",
+        handledById: "ADM-102",
         paymentStatus: "Paid",
         paymentMethod: "GCash",
         paidAt: nowIso,
@@ -289,8 +298,10 @@ function ensureDataStore() {
         ],
         estimatedTotal: 2700,
         status: "Completed",
+        assignedCrew: "Marco Reyes",
+        assignedCrewId: "STF-101",
         handledBy: "Elena Cruz",
-        handledById: "STF-104",
+        handledById: "ADM-101",
         paymentStatus: "Paid",
         paymentMethod: "Cash",
         paidAt: nowIso,
@@ -433,13 +444,32 @@ function readStaffStore() {
     const nowIso = new Date().toISOString();
 
     const seed = {
+      admins: [
+        {
+          id: "ADM-101",
+          name: "Elena Cruz",
+          title: "Counter Admin & Cashier",
+          phone: "0917 903 5512",
+          accessCode: "2044",
+          status: "Active",
+          createdAt: nowIso
+        },
+        {
+          id: "ADM-102",
+          name: "Paolo Diaz",
+          title: "Operations Supervisor",
+          phone: "0917 518 2209",
+          accessCode: "2055",
+          status: "Active",
+          createdAt: nowIso
+        }
+      ],
       members: [
         {
           id: "STF-101",
           name: "Marco Reyes",
           role: "Lead Detailer",
           phone: "0917 440 8121",
-          accessCode: "2011",
           payType: "Per Week",
           rate: 4500,
           status: "Active",
@@ -450,7 +480,6 @@ function readStaffStore() {
           name: "Jayson Mendoza",
           role: "Senior Carwash Technician",
           phone: "0918 612 3094",
-          accessCode: "2022",
           payType: "Per Day",
           rate: 650,
           status: "Active",
@@ -461,7 +490,6 @@ function readStaffStore() {
           name: "Carlo Bautista",
           role: "Carwash & Moto Specialist",
           phone: "0995 218 7743",
-          accessCode: "2033",
           payType: "Per Day",
           rate: 600,
           status: "Active",
@@ -469,12 +497,11 @@ function readStaffStore() {
         },
         {
           id: "STF-104",
-          name: "Elena Cruz",
-          role: "Counter Cashier & Dispatcher",
-          phone: "0917 903 5512",
-          accessCode: "2044",
-          payType: "Per Week",
-          rate: 4200,
+          name: "Rico Santos",
+          role: "Carwash & Home Service Crew",
+          phone: "0926 301 4418",
+          payType: "Per Day",
+          rate: 600,
           status: "Active",
           createdAt: nowIso
         }
@@ -542,11 +569,12 @@ function readStaffStore() {
   try {
     const parsed = JSON.parse(fs.readFileSync(STAFF_FILE, "utf8"));
     return {
+      admins: Array.isArray(parsed.admins) ? parsed.admins : [],
       members: Array.isArray(parsed.members) ? parsed.members : [],
       payouts: Array.isArray(parsed.payouts) ? parsed.payouts : []
     };
   } catch {
-    return { members: [], payouts: [] };
+    return { admins: [], members: [], payouts: [] };
   }
 }
 
@@ -556,6 +584,7 @@ function writeStaffStore(store) {
     STAFF_FILE,
     JSON.stringify(
       {
+        admins: Array.isArray(store.admins) ? store.admins : [],
         members: Array.isArray(store.members) ? store.members : [],
         payouts: Array.isArray(store.payouts) ? store.payouts : []
       },
@@ -684,14 +713,14 @@ function timingSafeEqualStr(a, b) {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
-function revokeStaffSessions(staffId) {
-  if (!staffId) return;
+function revokeAdminSessions(adminId) {
+  if (!adminId) return;
   for (const [tok, sess] of ACTIVE_SESSIONS.entries()) {
-    if (sess.staffId === staffId) ACTIVE_SESSIONS.delete(tok);
+    if (sess.adminId === adminId) ACTIVE_SESSIONS.delete(tok);
   }
 }
 
-function listActiveStaffSessions() {
+function listActiveAdminSessions() {
   const now = Date.now();
   const list = [];
   for (const [tok, sess] of ACTIVE_SESSIONS.entries()) {
@@ -699,11 +728,11 @@ function listActiveStaffSessions() {
       ACTIVE_SESSIONS.delete(tok);
       continue;
     }
-    if (sess.role === "staff") {
+    if (sess.role === "admin") {
       list.push({
-        staffId: sess.staffId || "",
-        staffName: sess.staffName || "Counter Staff",
-        staffRole: sess.staffRole || "Staff",
+        adminId: sess.adminId || "",
+        adminName: sess.adminName || "Admin",
+        adminTitle: sess.adminTitle || "Admin",
         loginAt: new Date(sess.createdAt).toISOString(),
         lastSeenAt: new Date(sess.lastSeenAt || sess.createdAt).toISOString()
       });
@@ -905,36 +934,36 @@ const server = http.createServer(async (req, res) => {
       }
 
       const body = await parseBody(req);
-      const role = body.role === "staff" ? "staff" : "owner";
+      const role = body.role === "admin" ? "admin" : "owner";
       const pin = String(body.pin || "").trim();
 
       let valid = false;
       let grantedRole = role;
-      let staffId = null;
-      let staffName = "Owner / Admin";
-      let staffRole = "Owner / Admin";
+      let adminId = null;
+      let adminName = "Owner";
+      let adminTitle = "Owner / Full Access";
 
       if (role === "owner" && timingSafeEqualStr(pin, OWNER_PIN)) {
         valid = true;
         grantedRole = "owner";
-      } else if (role === "staff") {
-        // 1. Check individual Active staff access codes configured by Owner
+      } else if (role === "admin") {
+        // Only Active Dashboard Admins created by the Owner can sign in (Crew have NO dashboard access)
         const store = readStaffStore();
-        const matchedMember = (store.members || []).find(
-          (m) => m.status !== "Inactive" && m.accessCode && timingSafeEqualStr(pin, String(m.accessCode).trim())
+        const matchedAdmin = (store.admins || []).find(
+          (a) => a.status !== "Inactive" && a.accessCode && timingSafeEqualStr(pin, String(a.accessCode).trim())
         );
-        if (matchedMember) {
+        if (matchedAdmin) {
           valid = true;
-          grantedRole = "staff";
-          staffId = matchedMember.id;
-          staffName = matchedMember.name;
-          staffRole = matchedMember.role || "Staff";
-        } else if (timingSafeEqualStr(pin, STAFF_PIN) || timingSafeEqualStr(pin, OWNER_PIN)) {
+          grantedRole = "admin";
+          adminId = matchedAdmin.id;
+          adminName = matchedAdmin.name;
+          adminTitle = matchedAdmin.title || "Admin";
+        } else if (timingSafeEqualStr(pin, OWNER_PIN)) {
           valid = true;
-          grantedRole = "staff";
-          staffId = null;
-          staffName = "Counter Staff";
-          staffRole = "Staff / Cashier";
+          grantedRole = "admin";
+          adminId = null;
+          adminName = "Owner (Admin Mode)";
+          adminTitle = "Admin";
         }
       }
 
@@ -945,7 +974,7 @@ const server = http.createServer(async (req, res) => {
           attempt.count = 0;
         }
         LOGIN_ATTEMPTS.set(clientIp, attempt);
-        return sendJson(res, 401, { error: "Invalid PIN / Staff Code for the selected role." });
+        return sendJson(res, 401, { error: "Invalid PIN / Admin Code for the selected role." });
       }
 
       LOGIN_ATTEMPTS.delete(clientIp);
@@ -953,13 +982,13 @@ const server = http.createServer(async (req, res) => {
       const nowMs = Date.now();
       ACTIVE_SESSIONS.set(token, {
         role: grantedRole,
-        staffId,
-        staffName,
-        staffRole,
+        adminId,
+        adminName,
+        adminTitle,
         createdAt: nowMs,
         lastSeenAt: nowMs
       });
-      return sendJson(res, 200, { ok: true, role: grantedRole, staffId, staffName, staffRole, token });
+      return sendJson(res, 200, { ok: true, role: grantedRole, adminId, adminName, adminTitle, token });
     } catch (err) {
       return sendJson(res, 400, { error: err.message });
     }
@@ -971,9 +1000,9 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 200, {
       authenticated: true,
       role: session.role,
-      staffId: session.staffId || null,
-      staffName: session.staffName || (session.role === "owner" ? "Owner / Admin" : "Counter Staff"),
-      staffRole: session.staffRole || ""
+      adminId: session.adminId || null,
+      adminName: session.adminName || (session.role === "owner" ? "Owner" : "Admin"),
+      adminTitle: session.adminTitle || ""
     });
   }
 
@@ -1099,8 +1128,10 @@ const server = http.createServer(async (req, res) => {
         services: Array.isArray(body.services) ? body.services : [],
         estimatedTotal: Number(body.estimatedTotal || 0),
         status: String(body.status || "Pending"),
-        handledBy: isStaffEntry ? session.staffName || "Owner / Admin" : "",
-        handledById: isStaffEntry ? session.staffId || "owner" : "",
+        assignedCrew: isStaffEntry ? String(body.assignedCrew || "").trim() : "",
+        assignedCrewId: isStaffEntry ? String(body.assignedCrewId || "").trim() : "",
+        handledBy: isStaffEntry ? session.adminName || "Owner" : "",
+        handledById: isStaffEntry ? session.adminId || "owner" : "",
         handledAt: isStaffEntry ? new Date().toISOString() : null,
         paymentStatus,
         paymentMethod,
@@ -1117,7 +1148,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method === "PATCH" && pathname.startsWith("/api/bookings/")) {
-    const session = requireAuth(req, res, "staff");
+    const session = requireAuth(req, res, "admin");
     if (!session) return;
     const refCode = decodeURIComponent(pathname.replace("/api/bookings/", ""));
     try {
@@ -1128,19 +1159,24 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 404, { error: "Booking not found" });
       }
       const prevStatus = target.status;
-      const actorName = session.staffName || (session.role === "owner" ? "Owner / Admin" : "Counter Staff");
-      const actorId = session.staffId || (session.role === "owner" ? "owner" : "");
+      const actorName = session.adminName || (session.role === "owner" ? "Owner" : "Admin");
+      const actorId = session.adminId || (session.role === "owner" ? "owner" : "");
       target.handledBy = actorName;
       target.handledById = actorId;
       target.handledAt = new Date().toISOString();
+      if (body.assignedCrew !== undefined) {
+        target.assignedCrew = String(body.assignedCrew || "").trim();
+        target.assignedCrewId = String(body.assignedCrewId || "").trim();
+      }
       if (!Array.isArray(target.handledLog)) target.handledLog = [];
       const actions = [];
       if (body.status && body.status !== prevStatus) actions.push(`Status → ${body.status}`);
+      if (body.assignedCrew !== undefined) actions.push(target.assignedCrew ? `Assigned Crew: ${target.assignedCrew}` : "Unassigned Crew");
       if (body.paymentStatus !== undefined) actions.push(body.paymentStatus === "Paid" ? `Paid (${body.paymentMethod || "Cash"})` : "Marked Unpaid");
       if (body.estimatedTotal !== undefined) actions.push(`Adjusted ₱${Math.round(Number(body.estimatedTotal))}`);
       if (body.smsNotified) actions.push("SMS Sent");
       if (actions.length) {
-        target.handledLog.unshift({ by: actorName, staffId: actorId, action: actions.join(", "), at: target.handledAt });
+        target.handledLog.unshift({ by: actorName, adminId: actorId, action: actions.join(", "), at: target.handledAt });
         target.handledLog = target.handledLog.slice(0, 8);
       }
       if (body.status) target.status = String(body.status);
@@ -1199,11 +1235,108 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
-  // ==================== STAFF RECORDS & SALARY PAYROLL API (OWNER ONLY) ====================
+  // ==================== ACTIVE CREW NAMES (FOR ADMIN BOOKING ASSIGNMENT — NO PAYROLL DATA) ====================
+  if (req.method === "GET" && pathname === "/api/crew/active") {
+    if (!requireAuth(req, res, "admin")) return;
+    const store = readStaffStore();
+    const crew = (store.members || [])
+      .filter((m) => m.status !== "Inactive")
+      .map((m) => ({ id: m.id, name: m.name, role: m.role }));
+    return sendJson(res, 200, { crew });
+  }
+
+  // ==================== ADMIN ACCOUNTS & CREW PAYROLL API (OWNER ONLY) ====================
   if (req.method === "GET" && pathname === "/api/staff") {
     if (!requireAuth(req, res, "owner")) return;
     const store = readStaffStore();
-    return sendJson(res, 200, { ...store, activeSessions: listActiveStaffSessions() });
+    return sendJson(res, 200, { ...store, activeSessions: listActiveAdminSessions() });
+  }
+
+  if (req.method === "POST" && pathname === "/api/admins") {
+    if (!requireAuth(req, res, "owner")) return;
+    try {
+      const body = await parseBody(req);
+      const name = String(body.name || "").trim();
+      const title = String(body.title || "Admin").trim();
+      const accessCode = String(body.accessCode || "").trim();
+      if (!name || !accessCode) {
+        return sendJson(res, 400, { error: "Admin name and login code are required." });
+      }
+      if (accessCode.length < 4 || accessCode.length > 12) {
+        return sendJson(res, 400, { error: "Admin Login Code must be 4 to 12 characters." });
+      }
+      if (timingSafeEqualStr(accessCode, OWNER_PIN)) {
+        return sendJson(res, 400, { error: "Admin Code cannot be the same as the Owner PIN." });
+      }
+      const store = readStaffStore();
+      if (store.admins.some((a) => a.accessCode && String(a.accessCode).trim() === accessCode)) {
+        return sendJson(res, 409, { error: "That Admin Login Code is already assigned to another admin." });
+      }
+      const admin = {
+        id: `ADM-${Date.now().toString().slice(-5)}-${Math.floor(10 + Math.random() * 89)}`,
+        name,
+        title,
+        phone: String(body.phone || "").trim(),
+        accessCode,
+        status: body.status === "Inactive" ? "Inactive" : "Active",
+        createdAt: new Date().toISOString()
+      };
+      store.admins.unshift(admin);
+      writeStaffStore(store);
+      return sendJson(res, 201, { admin, store: { ...store, activeSessions: listActiveAdminSessions() } });
+    } catch (err) {
+      return sendJson(res, 400, { error: err.message });
+    }
+  }
+
+  if (req.method === "PATCH" && pathname.startsWith("/api/admins/")) {
+    if (!requireAuth(req, res, "owner")) return;
+    const id = decodeURIComponent(pathname.replace("/api/admins/", ""));
+    try {
+      const body = await parseBody(req);
+      const store = readStaffStore();
+      const target = store.admins.find((a) => a.id === id);
+      if (!target) return sendJson(res, 404, { error: "Admin account not found." });
+      if (body.accessCode !== undefined) {
+        const nextCode = String(body.accessCode || "").trim();
+        if (!nextCode || nextCode.length < 4 || nextCode.length > 12) {
+          return sendJson(res, 400, { error: "Admin Login Code must be 4 to 12 characters." });
+        }
+        if (timingSafeEqualStr(nextCode, OWNER_PIN)) {
+          return sendJson(res, 400, { error: "Admin Code cannot be the same as the Owner PIN." });
+        }
+        if (store.admins.some((a) => a.id !== id && a.accessCode && String(a.accessCode).trim() === nextCode)) {
+          return sendJson(res, 409, { error: "That Admin Login Code is already assigned to another admin." });
+        }
+        if (nextCode !== String(target.accessCode || "")) {
+          target.accessCode = nextCode;
+          revokeAdminSessions(id);
+        }
+      }
+      if (body.name !== undefined && String(body.name).trim()) target.name = String(body.name).trim();
+      if (body.title !== undefined && String(body.title).trim()) target.title = String(body.title).trim();
+      if (body.phone !== undefined) target.phone = String(body.phone).trim();
+      if (body.status !== undefined) {
+        target.status = body.status === "Inactive" ? "Inactive" : "Active";
+        if (target.status === "Inactive") revokeAdminSessions(id);
+      }
+      writeStaffStore(store);
+      return sendJson(res, 200, { admin: target, store: { ...store, activeSessions: listActiveAdminSessions() } });
+    } catch (err) {
+      return sendJson(res, 400, { error: err.message });
+    }
+  }
+
+  if (req.method === "DELETE" && pathname.startsWith("/api/admins/")) {
+    if (!requireAuth(req, res, "owner")) return;
+    const id = decodeURIComponent(pathname.replace("/api/admins/", ""));
+    const store = readStaffStore();
+    const before = store.admins.length;
+    store.admins = store.admins.filter((a) => a.id !== id);
+    if (store.admins.length === before) return sendJson(res, 404, { error: "Admin account not found." });
+    revokeAdminSessions(id);
+    writeStaffStore(store);
+    return sendJson(res, 200, { deleted: true, id, store: { ...store, activeSessions: listActiveAdminSessions() } });
   }
 
   if (req.method === "POST" && pathname === "/api/staff") {
@@ -1212,30 +1345,17 @@ const server = http.createServer(async (req, res) => {
       const body = await parseBody(req);
       const name = String(body.name || "").trim();
       const role = String(body.role || "").trim();
-      const accessCode = String(body.accessCode || "").trim();
       const payType = body.payType === "Per Week" ? "Per Week" : "Per Day";
       const rate = Math.max(0, Math.round(Number(body.rate || 0)));
       if (!name || !role) {
-        return sendJson(res, 400, { error: "Staff name and role are required." });
+        return sendJson(res, 400, { error: "Crew name and role are required." });
       }
       const store = readStaffStore();
-      if (accessCode) {
-        if (accessCode.length < 4 || accessCode.length > 12) {
-          return sendJson(res, 400, { error: "Staff Login Code must be 4 to 12 characters." });
-        }
-        if (timingSafeEqualStr(accessCode, OWNER_PIN)) {
-          return sendJson(res, 400, { error: "Staff Code cannot be the same as the Owner PIN." });
-        }
-        if (store.members.some((m) => m.accessCode && String(m.accessCode).trim() === accessCode)) {
-          return sendJson(res, 409, { error: "That Staff Login Code is already assigned to another staff member." });
-        }
-      }
       const member = {
         id: `STF-${Date.now().toString().slice(-5)}-${Math.floor(10 + Math.random() * 89)}`,
         name,
         role,
         phone: String(body.phone || "").trim(),
-        accessCode,
         payType,
         rate,
         status: body.status === "Inactive" ? "Inactive" : "Active",
@@ -1243,7 +1363,7 @@ const server = http.createServer(async (req, res) => {
       };
       store.members.unshift(member);
       writeStaffStore(store);
-      return sendJson(res, 201, { member, store: { ...store, activeSessions: listActiveStaffSessions() } });
+      return sendJson(res, 201, { member, store: { ...store, activeSessions: listActiveAdminSessions() } });
     } catch (err) {
       return sendJson(res, 400, { error: err.message });
     }
@@ -1256,25 +1376,7 @@ const server = http.createServer(async (req, res) => {
       const body = await parseBody(req);
       const store = readStaffStore();
       const target = store.members.find((m) => m.id === id);
-      if (!target) return sendJson(res, 404, { error: "Staff member not found." });
-      if (body.accessCode !== undefined) {
-        const nextCode = String(body.accessCode || "").trim();
-        if (nextCode) {
-          if (nextCode.length < 4 || nextCode.length > 12) {
-            return sendJson(res, 400, { error: "Staff Login Code must be 4 to 12 characters." });
-          }
-          if (timingSafeEqualStr(nextCode, OWNER_PIN)) {
-            return sendJson(res, 400, { error: "Staff Code cannot be the same as the Owner PIN." });
-          }
-          if (store.members.some((m) => m.id !== id && m.accessCode && String(m.accessCode).trim() === nextCode)) {
-            return sendJson(res, 409, { error: "That Staff Login Code is already assigned to another staff member." });
-          }
-        }
-        if (nextCode !== String(target.accessCode || "")) {
-          target.accessCode = nextCode;
-          revokeStaffSessions(id);
-        }
-      }
+      if (!target) return sendJson(res, 404, { error: "Crew member not found." });
       if (body.name !== undefined && String(body.name).trim()) target.name = String(body.name).trim();
       if (body.role !== undefined && String(body.role).trim()) target.role = String(body.role).trim();
       if (body.phone !== undefined) target.phone = String(body.phone).trim();
@@ -1282,12 +1384,9 @@ const server = http.createServer(async (req, res) => {
       if (body.rate !== undefined && Number.isFinite(Number(body.rate))) {
         target.rate = Math.max(0, Math.round(Number(body.rate)));
       }
-      if (body.status !== undefined) {
-        target.status = body.status === "Inactive" ? "Inactive" : "Active";
-        if (target.status === "Inactive") revokeStaffSessions(id);
-      }
+      if (body.status !== undefined) target.status = body.status === "Inactive" ? "Inactive" : "Active";
       writeStaffStore(store);
-      return sendJson(res, 200, { member: target, store: { ...store, activeSessions: listActiveStaffSessions() } });
+      return sendJson(res, 200, { member: target, store: { ...store, activeSessions: listActiveAdminSessions() } });
     } catch (err) {
       return sendJson(res, 400, { error: err.message });
     }
@@ -1299,10 +1398,9 @@ const server = http.createServer(async (req, res) => {
     const store = readStaffStore();
     const before = store.members.length;
     store.members = store.members.filter((m) => m.id !== id);
-    if (store.members.length === before) return sendJson(res, 404, { error: "Staff member not found." });
-    revokeStaffSessions(id);
+    if (store.members.length === before) return sendJson(res, 404, { error: "Crew member not found." });
     writeStaffStore(store);
-    return sendJson(res, 200, { deleted: true, id, store: { ...store, activeSessions: listActiveStaffSessions() } });
+    return sendJson(res, 200, { deleted: true, id, store: { ...store, activeSessions: listActiveAdminSessions() } });
   }
 
   if (req.method === "POST" && pathname === "/api/payroll") {
@@ -1694,5 +1792,5 @@ server.listen(PORT, () => {
   if (lanIp) {
     console.log(`   Shop Wi-Fi QR: http://${lanIp}:${PORT}/feedback.html`);
   }
-  console.log(`   Admin Portal:  http://localhost:${PORT}/admin (Secured via OWNER_PIN / STAFF_PIN env vars)\n`);
+  console.log(`   Admin Portal:  http://localhost:${PORT}/admin (Secured via OWNER_PIN & Owner-managed Admin codes)\n`);
 });

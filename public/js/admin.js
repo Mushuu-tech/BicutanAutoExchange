@@ -19,7 +19,7 @@
     bookings: "Bookings & Bay Queue",
     walkin: "Walk-In Customer Entry",
     analytics: "Analytics & Sales Reports",
-    staff: "Staff Records & Payroll",
+    staff: "Crew, Payroll & Admin Access",
     feedbacks: "Customer Feedbacks",
     qr: "Feedback QR Code",
     prices: "Pricing & Rates Management",
@@ -32,18 +32,20 @@
 
   const state = {
     selectedLoginRole: "owner",
-    authenticatedRole: null, // "owner" | "staff"
+    authenticatedRole: null, // "owner" | "admin"
     authenticatedName: "",
-    authenticatedStaffId: null,
+    authenticatedAdminId: null,
     authToken: null,
     activeView: "overview",
     apiAvailable: false,
     lanFeedbackUrl: null,
     bookings: [],
     feedbacks: [],
+    adminAccounts: [],
     staffMembers: [],
+    activeCrewList: [],
     staffPayouts: [],
-    activeStaffSessions: [],
+    activeAdminSessions: [],
     gallery: { beforeAfter: [], showcase: [] },
     walkinSelectedIds: new Set(),
     walkinPanelQty: {},
@@ -436,8 +438,8 @@
   // =========================================================================
   function enterDashboard(role, token, userMeta) {
     state.authenticatedRole = role;
-    state.authenticatedName = (userMeta && userMeta.staffName) || (role === "owner" ? "Owner / Admin" : "Counter Staff");
-    state.authenticatedStaffId = (userMeta && userMeta.staffId) || null;
+    state.authenticatedName = (userMeta && userMeta.adminName) || (role === "owner" ? "Owner" : "Admin");
+    state.authenticatedAdminId = (userMeta && userMeta.adminId) || null;
     if (token) {
       state.authToken = token;
       sessionStorage.setItem(SESSION_TOKEN_KEY, token);
@@ -448,8 +450,8 @@
     document.getElementById("dashboardShell").style.display = "grid";
     document.getElementById("activeRoleText").textContent =
       role === "owner"
-        ? "Owner / Admin (Full Access)"
-        : `${state.authenticatedName} (Staff)`;
+        ? "Owner (Full Access)"
+        : `${state.authenticatedName} (Admin)`;
 
     // Toggle owner-only delete columns & owner-only navigation visibility
     document.querySelectorAll(".owner-only-col, .owner-only-nav").forEach((el) => {
@@ -683,6 +685,7 @@
       fetchGalleryData(),
       fetchSmsConfig(),
       fetchShopSettings(),
+      fetchActiveCrewList(),
       fetchStaffStore()
     ]);
     state.bookings = bookings;
@@ -692,6 +695,7 @@
     });
     state.pollerInitialized = true;
 
+    populateWalkinCrewSelect();
     renderOverview();
     renderBookingsTable();
     renderAnalyticsView();
@@ -723,6 +727,35 @@
       fiveStar,
       serviceCounts
     };
+  }
+
+  function renderCrewSelectHtml(booking) {
+    const crew = state.activeCrewList || [];
+    const currentId = booking.assignedCrewId || "";
+    const currentName = booking.assignedCrew || "";
+    const hasCurrent = crew.some((c) => c.id === currentId || (currentName && c.name === currentName));
+    const options = [
+      `<option value="">Crew: Unassigned</option>`,
+      ...crew.map((c) => {
+        const selected = currentId ? c.id === currentId : currentName && c.name === currentName;
+        return `<option value="${escapeHtml(c.id)}" data-crew-name="${escapeHtml(c.name)}" ${selected ? "selected" : ""}>Crew: ${escapeHtml(c.name)}</option>`;
+      }),
+      !hasCurrent && currentName
+        ? `<option value="${escapeHtml(currentId || currentName)}" data-crew-name="${escapeHtml(currentName)}" selected>Crew: ${escapeHtml(currentName)}</option>`
+        : ""
+    ].join("");
+    return `<select class="crew-assign-select" data-assign-crew-ref="${escapeHtml(booking.refCode)}" aria-label="Assign Crew">${options}</select>`;
+  }
+
+  function populateWalkinCrewSelect() {
+    const sel = document.getElementById("walkinAssignedCrew");
+    if (!sel) return;
+    const prev = sel.value;
+    const crew = state.activeCrewList || [];
+    sel.innerHTML =
+      `<option value="">Unassigned</option>` +
+      crew.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)} (${escapeHtml(c.role)})</option>`).join("");
+    if (prev && crew.some((c) => c.id === prev)) sel.value = prev;
   }
 
   function renderOverview() {
@@ -830,7 +863,10 @@
               <strong>${escapeHtml(b.customerName)}</strong>
               <div style="font-size:0.76rem; color: var(--text-secondary);">${escapeHtml(b.vehicleSizeLabel)}${b.vehicleModel ? " • " + escapeHtml(b.vehicleModel) : ""}</div>
               ${b.serviceLocation === "Home Service" && b.serviceAddress ? `<div style="font-size:0.74rem; color:var(--tone-blue); margin-top:3px;">Address: ${escapeHtml(b.serviceAddress)}</div>` : ""}
-              ${b.handledBy ? `<div class="handled-by-tag">Handled by: ${escapeHtml(b.handledBy)}</div>` : ""}
+              <div class="crew-assign-row">
+                ${renderCrewSelectHtml(b)}
+                ${b.handledBy ? `<span class="handled-by-tag" style="margin-top:0;">Admin: ${escapeHtml(b.handledBy)}</span>` : ""}
+              </div>
             </td>
             <td>
               <div class="price-cell-admin">
@@ -944,7 +980,10 @@
               <div style="font-size:0.78rem; color:var(--text-muted);">${escapeHtml(b.customerPhone || "Walk-In")}</div>
               <div style="font-size:0.78rem; color: var(--text-secondary);">${escapeHtml(b.vehicleSizeLabel)}${b.vehicleModel ? " • " + escapeHtml(b.vehicleModel) : ""}</div>
               ${isHome && b.serviceAddress ? `<div style="font-size:0.75rem; color:var(--tone-blue); margin-top:4px;">Address: ${escapeHtml(b.serviceAddress)}${b.serviceLandmark ? ` (${escapeHtml(b.serviceLandmark)})` : ""}</div>` : ""}
-              ${b.handledBy ? `<div class="handled-by-tag">Handled by: ${escapeHtml(b.handledBy)}</div>` : ""}
+              <div class="crew-assign-row">
+                ${renderCrewSelectHtml(b)}
+                ${b.handledBy ? `<span class="handled-by-tag" style="margin-top:0;">Admin: ${escapeHtml(b.handledBy)}</span>` : ""}
+              </div>
             </td>
             <td style="max-width:250px;">
               <div>${servicesText}</div>
@@ -1393,10 +1432,28 @@
     } catch {}
   }
 
+  async function fetchActiveCrewList() {
+    if (state.apiAvailable) {
+      try {
+        const res = await fetch("/api/crew/active", { cache: "no-store", headers: authHeaders() });
+        if (res.ok) {
+          const data = await res.json();
+          state.activeCrewList = Array.isArray(data.crew) ? data.crew : [];
+          return;
+        }
+      } catch {}
+    }
+    state.activeCrewList = (state.staffMembers || [])
+      .filter((m) => m.status !== "Inactive")
+      .map((m) => ({ id: m.id, name: m.name, role: m.role }));
+  }
+
   async function fetchStaffStore() {
     if (!isOwner()) {
+      state.adminAccounts = [];
       state.staffMembers = [];
       state.staffPayouts = [];
+      state.activeAdminSessions = [];
       return;
     }
     if (state.apiAvailable) {
@@ -1404,15 +1461,20 @@
         const res = await fetch("/api/staff", { cache: "no-store", headers: authHeaders() });
         if (res.ok) {
           const data = await res.json();
+          state.adminAccounts = Array.isArray(data.admins) ? data.admins : [];
           state.staffMembers = Array.isArray(data.members) ? data.members : [];
           state.staffPayouts = Array.isArray(data.payouts) ? data.payouts : [];
-          state.activeStaffSessions = Array.isArray(data.activeSessions) ? data.activeSessions : [];
-          writeLocalStaffStore({ members: state.staffMembers, payouts: state.staffPayouts });
+          state.activeAdminSessions = Array.isArray(data.activeSessions) ? data.activeSessions : [];
+          state.activeCrewList = state.staffMembers
+            .filter((m) => m.status !== "Inactive")
+            .map((m) => ({ id: m.id, name: m.name, role: m.role }));
+          writeLocalStaffStore({ admins: state.adminAccounts, members: state.staffMembers, payouts: state.staffPayouts });
           return;
         }
       } catch {}
     }
     const local = readLocalStaffStore();
+    state.adminAccounts = local.admins || [];
     state.staffMembers = local.members || [];
     state.staffPayouts = local.payouts || [];
   }
@@ -1461,12 +1523,13 @@
 
   function renderStaffPayrollView() {
     if (!isOwner()) return;
+    const admins = state.adminAccounts || [];
     const members = state.staffMembers || [];
     const payouts = state.staffPayouts || [];
 
     const activeMembers = members.filter((m) => m.status !== "Inactive");
-    const onlineIds = new Set((state.activeStaffSessions || []).map((s) => s.staffId).filter(Boolean));
-    const onlineCount = activeMembers.filter((m) => onlineIds.has(m.id)).length;
+    const onlineAdminIds = new Set((state.activeAdminSessions || []).map((s) => s.adminId).filter(Boolean));
+    const onlineAdminsCount = admins.filter((a) => a.status !== "Inactive" && onlineAdminIds.has(a.id)).length;
     const paidTotal = payouts
       .filter((p) => p.paymentStatus === "Paid")
       .reduce((s, p) => s + Number(p.netPay || 0), 0);
@@ -1480,11 +1543,11 @@
       kpisEl.innerHTML = `
         <div class="kpi-card">
           <div class="kpi-val">${activeMembers.length}</div>
-          <div class="kpi-label">Active Crew (${onlineCount} Online Now)</div>
+          <div class="kpi-label">Active Bay Crew (${onlineAdminsCount} ${onlineAdminsCount === 1 ? "Admin" : "Admins"} Online)</div>
         </div>
         <div class="kpi-card">
           <div class="kpi-val" style="color: var(--tone-green);">${formatPeso(paidTotal)}</div>
-          <div class="kpi-label">Total Payroll Paid</div>
+          <div class="kpi-label">Total Crew Payroll Paid</div>
         </div>
         <div class="kpi-card">
           <div class="kpi-val" style="color: var(--tone-amber);">${formatPeso(unpaidTotal)}</div>
@@ -1496,20 +1559,61 @@
         </div>`;
     }
 
-    // Staff Roster Table
+    // Dashboard Admin Accounts Table
+    const adminsBody = document.getElementById("adminAccountsBody");
+    if (adminsBody) {
+      if (!admins.length) {
+        adminsBody.innerHTML = `<tr><td colspan="4" style="text-align:center; padding:22px; color:var(--text-muted);">No additional Admin accounts configured yet. Click "+ Add Admin" to assign a personal Admin login code.</td></tr>`;
+      } else {
+        adminsBody.innerHTML = admins
+          .map((a) => {
+            const isOnline = onlineAdminIds.has(a.id);
+            const handledCount = state.bookings.filter(
+              (b) => b.handledById === a.id || (b.handledBy && b.handledBy === a.name)
+            ).length;
+            return `
+              <tr>
+                <td>
+                  <strong>${escapeHtml(a.name)}</strong>
+                  ${a.phone ? `<div style="font-size:0.72rem; color:var(--text-muted);">${escapeHtml(a.phone)}</div>` : ""}
+                  <div class="staff-code-pill">Admin Code: ${escapeHtml(a.accessCode || "—")}</div>
+                </td>
+                <td style="font-size:0.84rem; color:var(--text-secondary);">${escapeHtml(a.title || "Admin")}</td>
+                <td>
+                  <div style="display:flex; flex-direction:column; gap:5px; align-items:flex-start;">
+                    ${
+                      isOnline
+                        ? `<span class="staff-online-pill"><span class="pulse-dot" style="width:6px; height:6px;"></span>Online Now</span>`
+                        : `<span class="status-badge ${a.status === "Inactive" ? "status-cancelled" : "status-completed"}">${escapeHtml(a.status || "Active")}</span>`
+                    }
+                    <div style="font-size:0.72rem; color:var(--text-muted); font-weight:600;">${handledCount} ${handledCount === 1 ? "booking" : "bookings"} managed</div>
+                  </div>
+                </td>
+                <td>
+                  <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                    <button type="button" class="mini-action-btn" data-edit-admin="${escapeHtml(a.id)}">Edit Code</button>
+                    <button type="button" class="mini-action-btn" style="color:#fb7185;" data-del-admin="${escapeHtml(a.id)}">Delete</button>
+                  </div>
+                </td>
+              </tr>`;
+          })
+          .join("");
+      }
+    }
+
+    // Bay Crew Roster Table (NO Login Codes)
     const payFilter = document.getElementById("staffPayTypeFilter")?.value || "all";
     const filteredMembers = members.filter((m) => payFilter === "all" || m.payType === payFilter);
     const rosterBody = document.getElementById("staffRosterBody");
     if (rosterBody) {
       if (!filteredMembers.length) {
-        rosterBody.innerHTML = `<tr><td colspan="4" style="text-align:center; padding:24px; color:var(--text-muted);">No staff members found. Click "+ Add Staff Member" to add crew.</td></tr>`;
+        rosterBody.innerHTML = `<tr><td colspan="4" style="text-align:center; padding:24px; color:var(--text-muted);">No crew members found. Click "+ Add Crew Member" to add bay staff.</td></tr>`;
       } else {
         rosterBody.innerHTML = filteredMembers
           .map((m) => {
             const isWeekly = m.payType === "Per Week";
-            const isOnline = onlineIds.has(m.id);
-            const handledCount = state.bookings.filter(
-              (b) => b.handledById === m.id || (b.handledBy && b.handledBy === m.name)
+            const assignedCount = state.bookings.filter(
+              (b) => b.assignedCrewId === m.id || (b.assignedCrew && b.assignedCrew === m.name)
             ).length;
             return `
               <tr>
@@ -1517,7 +1621,6 @@
                   <strong>${escapeHtml(m.name)}</strong>
                   <div style="font-size:0.76rem; color:var(--text-secondary);">${escapeHtml(m.role)}</div>
                   ${m.phone ? `<div style="font-size:0.72rem; color:var(--text-muted);">${escapeHtml(m.phone)}</div>` : ""}
-                  <div class="staff-code-pill">${m.accessCode ? `Code: ${escapeHtml(m.accessCode)}` : "No Login Code"}</div>
                 </td>
                 <td>
                   <div style="display:flex; flex-direction:column; gap:4px; align-items:flex-start;">
@@ -1527,12 +1630,8 @@
                 </td>
                 <td>
                   <div style="display:flex; flex-direction:column; gap:5px; align-items:flex-start;">
-                    ${
-                      isOnline
-                        ? `<span class="staff-online-pill"><span class="pulse-dot" style="width:6px; height:6px;"></span>Online Now</span>`
-                        : `<span class="status-badge ${m.status === "Inactive" ? "status-cancelled" : "status-completed"}">${escapeHtml(m.status || "Active")}</span>`
-                    }
-                    <div style="font-size:0.72rem; color:var(--text-muted); font-weight:600;">${handledCount} ${handledCount === 1 ? "customer" : "customers"} handled</div>
+                    <span class="status-badge ${m.status === "Inactive" ? "status-cancelled" : "status-completed"}">${escapeHtml(m.status || "Active")}</span>
+                    <div style="font-size:0.72rem; color:var(--text-muted); font-weight:600;">${assignedCount} ${assignedCount === 1 ? "vehicle" : "vehicles"} assigned</div>
                   </div>
                 </td>
                 <td>
@@ -2460,7 +2559,7 @@
       showToast("No bookings to export.");
       return;
     }
-    const headers = ["Ref Code", "Date", "Time Slot", "Service Location", "Home Address", "Customer Name", "Phone", "Vehicle Size", "Model/Plate", "Services", "Estimated Total (PHP)", "Payment Status", "Payment Method", "Status", "Handled By", "Notes"];
+    const headers = ["Ref Code", "Date", "Time Slot", "Service Location", "Home Address", "Customer Name", "Phone", "Vehicle Size", "Model/Plate", "Services", "Estimated Total (PHP)", "Payment Status", "Payment Method", "Status", "Assigned Crew", "Managed By (Admin)", "Notes"];
     const escapeCsv = (val) => `"${String(val ?? "").replace(/"/g, '""')}"`;
     const csvLines = [
       headers.map(escapeCsv).join(","),
@@ -2484,6 +2583,7 @@
           b.paymentStatus === "Paid" ? "Paid" : "Unpaid",
           b.paymentMethod || "",
           b.status,
+          b.assignedCrew || "",
           b.handledBy || "",
           b.notes
         ]
@@ -2515,7 +2615,7 @@
         b.classList.toggle("active", b.dataset.role === state.selectedLoginRole);
       });
       document.getElementById("pinLabel").textContent =
-        state.selectedLoginRole === "owner" ? "Owner / Admin PIN" : "Staff / Cashier PIN";
+        state.selectedLoginRole === "owner" ? "Owner PIN" : "Admin Login Code";
       document.getElementById("loginError").textContent = "";
     });
 
@@ -2651,21 +2751,75 @@
     document.getElementById("exportAnalyticsCsvBtn")?.addEventListener("click", exportAnalyticsSummaryCsv);
     document.getElementById("printAnalyticsBtn")?.addEventListener("click", () => window.print());
 
-    // Staff Roster & Payroll Tracker Event Handlers (Owner Only)
+    // Admin Accounts & Crew Roster Event Handlers (Owner Only)
+    function openAdminAccountModal(admin) {
+      document.getElementById("adminEditId").value = admin ? admin.id : "";
+      document.getElementById("adminAccountModalTitle").textContent = admin ? "Edit Admin Account" : "Add Admin Account";
+      document.getElementById("adminNameInput").value = admin ? admin.name : "";
+      document.getElementById("adminTitleInput").value = admin ? admin.title || "" : "Counter Admin";
+      document.getElementById("adminPhoneInput").value = admin ? admin.phone || "" : "";
+      document.getElementById("adminAccessCodeInput").value = admin ? admin.accessCode || "" : "";
+      document.getElementById("adminStatusInput").value = admin && admin.status === "Inactive" ? "Inactive" : "Active";
+      document.getElementById("adminAccountModal").classList.add("open");
+    }
+
     function openStaffModal(member) {
       document.getElementById("staffEditId").value = member ? member.id : "";
-      document.getElementById("staffModalTitle").textContent = member ? "Edit Staff Member" : "Add Staff Member";
+      document.getElementById("staffModalTitle").textContent = member ? "Edit Crew Member" : "Add Crew Member";
       document.getElementById("staffNameInput").value = member ? member.name : "";
       document.getElementById("staffRoleInput").value = member ? member.role : "";
       document.getElementById("staffPhoneInput").value = member ? member.phone || "" : "";
       document.getElementById("staffPayTypeInput").value = member && member.payType === "Per Week" ? "Per Week" : "Per Day";
       document.getElementById("staffRateInput").value = member ? member.rate : 600;
-      document.getElementById("staffAccessCodeInput").value = member ? member.accessCode || "" : "";
       document.getElementById("staffStatusInput").value = member && member.status === "Inactive" ? "Inactive" : "Active";
       document.getElementById("staffMemberModal").classList.add("open");
     }
 
+    document.getElementById("openAddAdminBtn")?.addEventListener("click", () => openAdminAccountModal(null));
+    document.getElementById("openAddAdminBtn2")?.addEventListener("click", () => openAdminAccountModal(null));
     document.getElementById("openAddStaffBtn")?.addEventListener("click", () => openStaffModal(null));
+
+    document.getElementById("adminAccountForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!isOwner()) return;
+      const editId = document.getElementById("adminEditId").value.trim();
+      const payload = {
+        name: document.getElementById("adminNameInput").value.trim(),
+        title: document.getElementById("adminTitleInput").value.trim(),
+        phone: document.getElementById("adminPhoneInput").value.trim(),
+        accessCode: document.getElementById("adminAccessCodeInput").value.trim(),
+        status: document.getElementById("adminStatusInput").value === "Inactive" ? "Inactive" : "Active"
+      };
+      if (!payload.name || !payload.accessCode) return;
+
+      if (state.apiAvailable) {
+        const res = await fetch(editId ? `/api/admins/${encodeURIComponent(editId)}` : "/api/admins", {
+          method: editId ? "PATCH" : "POST",
+          headers: authHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          showToast(data.error || "Could not save admin account.");
+          return;
+        }
+        if (data.store) {
+          state.adminAccounts = data.store.admins || [];
+          state.activeAdminSessions = data.store.activeSessions || [];
+        }
+      } else {
+        if (editId) {
+          const a = state.adminAccounts.find((x) => x.id === editId);
+          if (a) Object.assign(a, payload);
+        } else {
+          state.adminAccounts.unshift({ id: `ADM-${Date.now()}`, ...payload, createdAt: new Date().toISOString() });
+        }
+        writeLocalStaffStore({ admins: state.adminAccounts, members: state.staffMembers, payouts: state.staffPayouts });
+      }
+      document.getElementById("adminAccountModal").classList.remove("open");
+      renderStaffPayrollView();
+      showToast(editId ? `Admin ${payload.name} updated!` : `Admin ${payload.name} added!`);
+    });
     document.getElementById("exportPayrollCsvBtn")?.addEventListener("click", exportPayrollCsv);
     document.getElementById("staffPayTypeFilter")?.addEventListener("change", renderStaffPayrollView);
     document.getElementById("payrollSearchInput")?.addEventListener("input", renderStaffPayrollView);
@@ -2690,7 +2844,6 @@
         name: document.getElementById("staffNameInput").value.trim(),
         role: document.getElementById("staffRoleInput").value.trim(),
         phone: document.getElementById("staffPhoneInput").value.trim(),
-        accessCode: document.getElementById("staffAccessCodeInput").value.trim(),
         payType: document.getElementById("staffPayTypeInput").value === "Per Week" ? "Per Week" : "Per Day",
         rate: Math.max(0, Math.round(Number(document.getElementById("staffRateInput").value || 0))),
         status: document.getElementById("staffStatusInput").value === "Inactive" ? "Inactive" : "Active"
@@ -2705,13 +2858,17 @@
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
-          showToast(data.error || "Could not save staff member.");
+          showToast(data.error || "Could not save crew member.");
           return;
         }
         if (data.store) {
+          state.adminAccounts = data.store.admins || [];
           state.staffMembers = data.store.members || [];
           state.staffPayouts = data.store.payouts || [];
-          state.activeStaffSessions = data.store.activeSessions || [];
+          state.activeAdminSessions = data.store.activeSessions || [];
+          state.activeCrewList = state.staffMembers
+            .filter((m) => m.status !== "Inactive")
+            .map((m) => ({ id: m.id, name: m.name, role: m.role }));
         }
       } else {
         if (editId) {
@@ -2720,11 +2877,17 @@
         } else {
           state.staffMembers.unshift({ id: `STF-${Date.now()}`, ...payload, createdAt: new Date().toISOString() });
         }
-        writeLocalStaffStore({ members: state.staffMembers, payouts: state.staffPayouts });
+        state.activeCrewList = state.staffMembers
+          .filter((m) => m.status !== "Inactive")
+          .map((m) => ({ id: m.id, name: m.name, role: m.role }));
+        writeLocalStaffStore({ admins: state.adminAccounts, members: state.staffMembers, payouts: state.staffPayouts });
       }
       document.getElementById("staffMemberModal").classList.remove("open");
+      populateWalkinCrewSelect();
       renderStaffPayrollView();
-      showToast(editId ? `${payload.name} updated!` : `${payload.name} added to staff roster!`);
+      renderOverview();
+      renderBookingsTable();
+      showToast(editId ? `${payload.name} updated!` : `${payload.name} added to crew roster!`);
     });
 
     document.getElementById("payrollEntryForm")?.addEventListener("submit", async (e) => {
@@ -2791,9 +2954,36 @@
       showToast(`Salary payout recorded for ${staff.name}!`);
     });
 
-    // Staff Roster & Payroll Ledger delegated actions
+    // Admin Accounts, Crew Roster & Payroll Ledger delegated actions
     document.getElementById("view-staff")?.addEventListener("click", async (e) => {
       if (!isOwner()) return;
+      const editAdminBtn = e.target.closest("[data-edit-admin]");
+      if (editAdminBtn) {
+        const a = state.adminAccounts.find((x) => x.id === editAdminBtn.dataset.editAdmin);
+        if (a) openAdminAccountModal(a);
+        return;
+      }
+      const delAdminBtn = e.target.closest("[data-del-admin]");
+      if (delAdminBtn) {
+        const id = delAdminBtn.dataset.delAdmin;
+        if (!window.confirm("Remove this Admin account and revoke their dashboard access?")) return;
+        if (state.apiAvailable) {
+          const res = await fetch(`/api/admins/${encodeURIComponent(id)}`, { method: "DELETE", headers: authHeaders() });
+          if (res.ok) {
+            const data = await res.json();
+            if (data.store) {
+              state.adminAccounts = data.store.admins || [];
+              state.activeAdminSessions = data.store.activeSessions || [];
+            }
+          }
+        } else {
+          state.adminAccounts = state.adminAccounts.filter((a) => a.id !== id);
+          writeLocalStaffStore({ admins: state.adminAccounts, members: state.staffMembers, payouts: state.staffPayouts });
+        }
+        renderStaffPayrollView();
+        showToast("Admin account removed.");
+        return;
+      }
       const quickPayBtn = e.target.closest("[data-quick-pay-staff]");
       if (quickPayBtn) {
         const id = quickPayBtn.dataset.quickPayStaff;
@@ -3058,6 +3248,11 @@
       submitBtn.disabled = true;
       submitBtn.textContent = "Adding...";
 
+      const assignedCrewSel = document.getElementById("walkinAssignedCrew");
+      const assignedCrewId = assignedCrewSel?.value || "";
+      const assignedCrewObj = (state.activeCrewList || []).find((c) => c.id === assignedCrewId);
+      const assignedCrew = assignedCrewObj ? assignedCrewObj.name : "";
+
       await createWalkinBooking({
         refCode,
         customerName: name,
@@ -3071,10 +3266,12 @@
         serviceAddress,
         homeWashType,
         visitType: serviceLocation === "Home Service" ? "Home Service Dispatch" : "Walk-In",
-        notes: notes || `Logged by ${isOwner() ? "Owner" : "Staff"}`,
+        notes: notes || `Logged by ${state.authenticatedName || (isOwner() ? "Owner" : "Admin")}`,
         services: selectedServices,
         estimatedTotal: total,
         status,
+        assignedCrew,
+        assignedCrewId,
         paymentStatus: walkinPayStatus,
         paymentMethod: walkinPayMethod
       });
@@ -3115,8 +3312,31 @@
     });
     document.getElementById("exportCsvBtn").addEventListener("click", exportBookingsCsv);
 
-    // Status Changes (works in both Overview & Bookings tables)
+    // Status & Crew Assignment Changes (works in both Overview & Bookings tables)
     document.addEventListener("change", async (e) => {
+      const crewSel = e.target.closest("[data-assign-crew-ref]");
+      if (crewSel) {
+        const ref = crewSel.dataset.assignCrewRef;
+        const crewId = crewSel.value || "";
+        const opt = crewSel.options[crewSel.selectedIndex];
+        const crewName = crewId ? (opt?.dataset.crewName || opt?.text.replace(/^Crew:\s*/, "") || "") : "";
+        const result = await patchBookingRecord(ref, { assignedCrew: crewName, assignedCrewId: crewId });
+        const item = state.bookings.find((b) => b.refCode === ref);
+        if (item) {
+          item.assignedCrew = crewName;
+          item.assignedCrewId = crewId;
+          if (result && result.booking && result.booking.handledBy) {
+            item.handledBy = result.booking.handledBy;
+            item.handledById = result.booking.handledById;
+          }
+        }
+        renderOverview();
+        renderBookingsTable();
+        renderStaffPayrollView();
+        showToast(crewName ? `${ref} assigned to ${crewName}` : `${ref} crew unassigned`);
+        return;
+      }
+
       const sel = e.target.closest("[data-status-ref]");
       if (!sel) return;
       const ref = sel.dataset.statusRef;

@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Owner &amp; Staff Portal — Bicutan Auto Exchange</title>
+  <title>Owner &amp; Admin Portal — Bicutan Auto Exchange</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;0,800;1,700;1,800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css?v=20261206q" />
-  <link rel="stylesheet" href="css/admin.css?v=20261206q" />
-  <script src="js/theme.js?v=20261206q"></script>
+  <link rel="stylesheet" href="css/styles.css?v=20261206r" />
+  <link rel="stylesheet" href="css/admin.css?v=20261206r" />
+  <script src="js/theme.js?v=20261206r"></script>
 </head>
 <body class="admin-body">
 
@@ -38,13 +38,13 @@
       </p>
 
       <div class="role-toggle" id="roleToggle">
-        <button type="button" class="role-btn active" data-role="owner">Owner / Admin</button>
-        <button type="button" class="role-btn" data-role="staff">Staff / Cashier</button>
+        <button type="button" class="role-btn active" data-role="owner">Owner</button>
+        <button type="button" class="role-btn" data-role="admin">Admin</button>
       </div>
 
       <form id="loginForm">
         <div class="form-group" style="text-align: left; margin-bottom: 14px;">
-          <label class="form-label" for="portalPinInput" id="pinLabel">Owner / Admin PIN</label>
+          <label class="form-label" for="portalPinInput" id="pinLabel">Owner PIN</label>
           <input type="password" class="form-input" id="portalPinInput" placeholder="Enter PIN" autocomplete="off" required />
         </div>
         <button type="submit" class="btn btn-primary btn-lg" style="width: 100%;">Sign In to Dashboard</button>
@@ -52,7 +52,7 @@
       </form>
 
       <div style="font-size: 0.76rem; color: var(--text-muted); margin-top: 12px; padding-top: 14px; border-top: 1px solid var(--border-subtle);">
-        Authorized Bicutan Auto Exchange personnel only.
+        Authorized Bicutan Auto Exchange Owners &amp; Admins only.
       </div>
 
       <div style="margin-top: 16px;">
@@ -120,7 +120,7 @@
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>
             </svg>
-            Staff &amp; Payroll
+            Crew &amp; Payroll
           </button>
           <button type="button" class="sidebar-link" data-view="feedbacks">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -391,7 +391,13 @@
                   </select>
                 </div>
 
-                <div class="form-group full">
+                <div class="form-group">
+                  <label class="form-label" for="walkinAssignedCrew">Assign Bay Crew (Optional)</label>
+                  <select class="form-select" id="walkinAssignedCrew">
+                    <option value="">Unassigned</option>
+                  </select>
+                </div>
+                <div class="form-group">
                   <label class="form-label" for="walkinCustomService">Custom / Extra Service / Transport Fee Note (Optional)</label>
                   <input type="text" class="form-input" id="walkinCustomService" placeholder="e.g. 2 Panels Paint Correction or Home Service Transport Fee" />
                 </div>
@@ -548,27 +554,52 @@
           <div class="price-editor-banner">
             <div>
               <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-                <strong style="font-size: 1rem;">Staff Roster &amp; Salary Tracker (Per Day &amp; Per Week)</strong>
+                <strong style="font-size: 1rem;">Crew Roster, Payroll &amp; Dashboard Admin Access</strong>
                 <span class="status-badge status-confirmed">Owner Only Access</span>
               </div>
               <p style="font-size: 0.84rem; color: var(--text-muted); margin-top: 4px;">
-                Manage carwash &amp; detailing crew records, configure <strong>Per Day</strong> or <strong>Per Week</strong> rates, log bonuses or cash advances, and track Cash / GCash salary payouts.
+                Only <strong>Owner &amp; Admins</strong> can log into this dashboard. Bay crew members have no login access — manage their <strong>Per Day / Per Week</strong> salaries here and assign them to vehicles in the queue.
               </p>
             </div>
             <div style="display: flex; gap: 8px; flex-wrap: wrap;">
               <button type="button" class="btn btn-outline btn-sm" id="exportPayrollCsvBtn">Export Payroll CSV</button>
-              <button type="button" class="btn btn-primary btn-sm" id="openAddStaffBtn">+ Add Staff Member</button>
+              <button type="button" class="btn btn-outline btn-sm" id="openAddAdminBtn">+ Add Admin Account</button>
+              <button type="button" class="btn btn-primary btn-sm" id="openAddStaffBtn">+ Add Crew Member</button>
             </div>
           </div>
 
           <div class="admin-kpis" id="staffKpis"></div>
 
-          <!-- Top Split: Staff Roster + Quick Record Salary Payout -->
+          <!-- Panel 1: Dashboard Admin Accounts (Owner sets personal Admin codes) -->
+          <div class="dashboard-panel">
+            <div class="dashboard-panel-head">
+              <div>
+                <h3 class="dashboard-panel-title">Dashboard Admin Accounts</h3>
+                <div style="font-size: 0.76rem; color: var(--text-muted);">Admins sign in with their personal code set below to manage bookings, walk-ins, and crew assignments (no access to payroll or pricing edits).</div>
+              </div>
+              <button type="button" class="btn btn-outline btn-sm" id="openAddAdminBtn2">+ Add Admin</button>
+            </div>
+            <div class="table-scroll">
+              <table class="admin-table">
+                <thead>
+                  <tr>
+                    <th>Admin Name &amp; Login Code</th>
+                    <th>Role / Position</th>
+                    <th>Live Session &amp; Activity</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="adminAccountsBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Panel 2 Split: Crew Roster + Quick Record Salary Payout -->
           <div class="overview-split pricing-split" style="margin-bottom: 20px;">
-            <!-- Left: Staff Roster Table -->
+            <!-- Left: Crew Roster Table (No Dashboard Login) -->
             <div class="dashboard-panel">
               <div class="dashboard-panel-head">
-                <h3 class="dashboard-panel-title">Staff Roster &amp; Pay Rates</h3>
+                <h3 class="dashboard-panel-title">Bay Crew Roster &amp; Pay Rates</h3>
                 <select class="form-select" id="staffPayTypeFilter" style="width: auto; min-width: 145px; padding: 7px 10px; font-size: 0.82rem;">
                   <option value="all">All Pay Types</option>
                   <option value="Per Day">Per Day Only</option>
@@ -579,9 +610,9 @@
                 <table class="admin-table">
                   <thead>
                     <tr>
-                      <th>Staff Member &amp; Login Code</th>
+                      <th>Crew Member</th>
                       <th>Pay Schedule &amp; Rate</th>
-                      <th>Status &amp; Activity</th>
+                      <th>Status &amp; Jobs</th>
                       <th>Actions</th>
                     </tr>
                   </thead>
@@ -1068,13 +1099,62 @@
     </div>
   </div>
 
-  <!-- Modal: Add / Edit Staff Member -->
+  <!-- Modal: Add / Edit Dashboard Admin Account (Owner Only) -->
+  <div class="modal-backdrop" id="adminAccountModal" role="dialog" aria-modal="true" aria-labelledby="adminAccountModalTitle">
+    <div class="modal-dialog" style="max-width: 480px;">
+      <button type="button" class="modal-close" data-close-admin-modal="adminAccountModal" aria-label="Close">&times;</button>
+      <span class="eyebrow">Dashboard Access Control</span>
+      <h3 id="adminAccountModalTitle" style="font-family: var(--font-display); font-size: 1.9rem; font-style: italic; text-transform: uppercase;">
+        Add Admin Account
+      </h3>
+
+      <form id="adminAccountForm" style="margin-top: 16px; display: flex; flex-direction: column; gap: 14px;">
+        <input type="hidden" id="adminEditId" value="" />
+        <div class="form-group">
+          <label class="form-label" for="adminNameInput">Admin Full Name *</label>
+          <input type="text" class="form-input" id="adminNameInput" placeholder="e.g. Elena Cruz" required />
+        </div>
+        <div class="form-grid">
+          <div class="form-group">
+            <label class="form-label" for="adminTitleInput">Role / Title *</label>
+            <input type="text" class="form-input" id="adminTitleInput" placeholder="e.g. Counter Admin" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="adminPhoneInput">Mobile Number</label>
+            <input type="tel" class="form-input" id="adminPhoneInput" placeholder="e.g. 0917 123 4567" />
+          </div>
+        </div>
+        <div class="form-grid">
+          <div class="form-group">
+            <label class="form-label" for="adminAccessCodeInput">Personal Admin Login Code *</label>
+            <input type="text" class="form-input" id="adminAccessCodeInput" placeholder="4–12 chars (e.g. 2044)" maxlength="12" autocomplete="off" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="adminStatusInput">Account Status</label>
+            <select class="form-select" id="adminStatusInput">
+              <option value="Active">Active</option>
+              <option value="Inactive">Inactive (Locked Out)</option>
+            </select>
+          </div>
+        </div>
+        <p style="font-size: 0.76rem; color: var(--text-muted); margin-top: -6px;">
+          This Admin will sign in under <strong>Admin</strong> using their personal code. Setting status to Inactive immediately revokes their active dashboard session.
+        </p>
+        <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 6px;">
+          <button type="button" class="btn btn-ghost" data-close-admin-modal="adminAccountModal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Admin Account</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Add / Edit Crew Member (No Dashboard Login) -->
   <div class="modal-backdrop" id="staffMemberModal" role="dialog" aria-modal="true" aria-labelledby="staffModalTitle">
     <div class="modal-dialog" style="max-width: 480px;">
       <button type="button" class="modal-close" data-close-admin-modal="staffMemberModal" aria-label="Close">&times;</button>
-      <span class="eyebrow">Crew Management</span>
+      <span class="eyebrow">Bay Crew Roster (No Dashboard Login)</span>
       <h3 id="staffModalTitle" style="font-family: var(--font-display); font-size: 1.9rem; font-style: italic; text-transform: uppercase;">
-        Add Staff Member
+        Add Crew Member
       </h3>
 
       <form id="staffMemberForm" style="margin-top: 16px; display: flex; flex-direction: column; gap: 14px;">
@@ -1103,28 +1183,19 @@
           </div>
           <div class="form-group">
             <label class="form-label" for="staffRateInput">Rate (₱ PHP) *</label>
-            <input type="number" min="0" step="1" class="form-input" id="staffRateInput" placeholder="e.g. 600 or 4200" required />
+            <input type="number" min="0" step="1" class="form-input" id="staffRateInput" placeholder="e.g. 600 or 4500" required />
           </div>
         </div>
-        <div class="form-grid">
-          <div class="form-group">
-            <label class="form-label" for="staffAccessCodeInput">Personal Staff Login Code (PIN)</label>
-            <input type="text" class="form-input" id="staffAccessCodeInput" placeholder="e.g. 2022 (4–12 chars)" maxlength="12" autocomplete="off" />
-          </div>
-          <div class="form-group">
-            <label class="form-label" for="staffStatusInput">Employment Status</label>
-            <select class="form-select" id="staffStatusInput">
-              <option value="Active">Active</option>
-              <option value="Inactive">Inactive</option>
-            </select>
-          </div>
+        <div class="form-group">
+          <label class="form-label" for="staffStatusInput">Employment Status</label>
+          <select class="form-select" id="staffStatusInput">
+            <option value="Active">Active</option>
+            <option value="Inactive">Inactive</option>
+          </select>
         </div>
-        <p style="font-size: 0.76rem; color: var(--text-muted); margin-top: -6px;">
-          Assign a unique code so this staff member can sign in under <strong>Staff / Cashier</strong> and automatically tag every customer they handle. Setting status to Inactive revokes their login immediately.
-        </p>
         <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 6px;">
           <button type="button" class="btn btn-ghost" data-close-admin-modal="staffMemberModal">Cancel</button>
-          <button type="submit" class="btn btn-primary" id="saveStaffMemberBtn">Save Staff Member</button>
+          <button type="submit" class="btn btn-primary" id="saveStaffMemberBtn">Save Crew Member</button>
         </div>
       </form>
     </div>
@@ -1226,9 +1297,9 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="js/config.js?v=20261206q"></script>
-  <script src="js/pricing-data.js?v=20261206q"></script>
-  <script src="js/qrcode-gen.js?v=20261206q"></script>
-  <script src="js/admin.js?v=20261206q"></script>
+  <script src="js/config.js?v=20261206r"></script>
+  <script src="js/pricing-data.js?v=20261206r"></script>
+  <script src="js/qrcode-gen.js?v=20261206r"></script>
+  <script src="js/admin.js?v=20261206r"></script>
 </body>
 </html>

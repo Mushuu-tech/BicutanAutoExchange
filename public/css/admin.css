@@ -1631,3 +1631,29 @@
   color: var(--text-secondary);
   white-space: nowrap;
 }
+
+
+/* Inline Crew Assignment Selector inside Booking Rows */
+.crew-assign-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 5px;
+  flex-wrap: wrap;
+}
+
+.crew-assign-select {
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
+  font-size: 0.74rem;
+  font-weight: 600;
+  max-width: 175px;
+}
+
+.crew-assign-select:focus {
+  outline: none;
+  border-color: var(--crimson-bright);
+}
