@@ -1001,9 +1001,9 @@
     if (!el) return;
 
     const buckets = [
-      { key: "Cash", label: "Cash", color: "#22c55e", amount: 0, count: 0 },
-      { key: "GCash", label: "GCash", color: "#0284c7", amount: 0, count: 0 },
-      { key: "Unpaid", label: "Unpaid Balance", color: "#f59e0b", amount: 0, count: 0 }
+      { key: "Cash", label: "Cash", color: "#10b981", amount: 0, count: 0 },
+      { key: "GCash", label: "GCash", color: "#3b82f6", amount: 0, count: 0 },
+      { key: "Unpaid", label: "Unpaid Balance", color: "#64748b", amount: 0, count: 0 }
     ];
     const byKey = Object.fromEntries(buckets.map((b) => [b.key, b]));
 
@@ -1193,8 +1193,8 @@
 
     const modeSegs = [
       { label: "In-Shop Bay", count: inShop, color: "#e11d48" },
-      { label: "Home (Standard)", count: homeStd, color: "#0284c7" },
-      { label: "Home (Waterless)", count: homeWl, color: "#22c55e" }
+      { label: "Home (Standard)", count: homeStd, color: "#64748b" },
+      { label: "Home (Waterless)", count: homeWl, color: "#10b981" }
     ];
 
     el.innerHTML = `
@@ -1247,12 +1247,12 @@
     }
 
     const stages = [
-      { key: "Pending", color: "#f59e0b" },
-      { key: "Confirmed", color: "#38bdf8" },
+      { key: "Pending", color: "#d97706" },
+      { key: "Confirmed", color: "#3b82f6" },
       { key: "In Bay", color: "#e11d48" },
-      { key: "Ready", color: "#a855f7" },
-      { key: "Completed", color: "#22c55e" },
-      { key: "Cancelled", color: "#64748b" }
+      { key: "Ready", color: "#6366f1" },
+      { key: "Completed", color: "#10b981" },
+      { key: "Cancelled", color: "#475569" }
     ];
 
     const counts = stages.map((st) => ({
@@ -1261,7 +1261,7 @@
     }));
 
     el.innerHTML = `
-      <div class="stacked-bar-track" style="height: 20px;">
+      <div class="stacked-bar-track" style="height: 14px;">
         ${counts
           .filter((c) => c.count > 0)
           .map((c) => `<div class="stacked-bar-seg" style="width:${((c.count / total) * 100).toFixed(1)}%; background:${c.color};" title="${c.key}: ${c.count}"></div>`)
