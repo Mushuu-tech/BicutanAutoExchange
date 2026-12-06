@@ -8,9 +8,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;0,800;1,700;1,800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css?v=20261206p" />
-  <link rel="stylesheet" href="css/admin.css?v=20261206p" />
-  <script src="js/theme.js?v=20261206p"></script>
+  <link rel="stylesheet" href="css/styles.css?v=20261206q" />
+  <link rel="stylesheet" href="css/admin.css?v=20261206q" />
+  <script src="js/theme.js?v=20261206q"></script>
 </head>
 <body class="admin-body">
 
@@ -579,9 +579,9 @@
                 <table class="admin-table">
                   <thead>
                     <tr>
-                      <th>Staff Member</th>
+                      <th>Staff Member &amp; Login Code</th>
                       <th>Pay Schedule &amp; Rate</th>
-                      <th>Status</th>
+                      <th>Status &amp; Activity</th>
                       <th>Actions</th>
                     </tr>
                   </thead>
@@ -1106,13 +1106,22 @@
             <input type="number" min="0" step="1" class="form-input" id="staffRateInput" placeholder="e.g. 600 or 4200" required />
           </div>
         </div>
-        <div class="form-group">
-          <label class="form-label" for="staffStatusInput">Employment Status</label>
-          <select class="form-select" id="staffStatusInput">
-            <option value="Active">Active</option>
-            <option value="Inactive">Inactive</option>
-          </select>
+        <div class="form-grid">
+          <div class="form-group">
+            <label class="form-label" for="staffAccessCodeInput">Personal Staff Login Code (PIN)</label>
+            <input type="text" class="form-input" id="staffAccessCodeInput" placeholder="e.g. 2022 (4–12 chars)" maxlength="12" autocomplete="off" />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="staffStatusInput">Employment Status</label>
+            <select class="form-select" id="staffStatusInput">
+              <option value="Active">Active</option>
+              <option value="Inactive">Inactive</option>
+            </select>
+          </div>
         </div>
+        <p style="font-size: 0.76rem; color: var(--text-muted); margin-top: -6px;">
+          Assign a unique code so this staff member can sign in under <strong>Staff / Cashier</strong> and automatically tag every customer they handle. Setting status to Inactive revokes their login immediately.
+        </p>
         <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 6px;">
           <button type="button" class="btn btn-ghost" data-close-admin-modal="staffMemberModal">Cancel</button>
           <button type="submit" class="btn btn-primary" id="saveStaffMemberBtn">Save Staff Member</button>
@@ -1217,9 +1226,9 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="js/config.js?v=20261206p"></script>
-  <script src="js/pricing-data.js?v=20261206p"></script>
-  <script src="js/qrcode-gen.js?v=20261206p"></script>
-  <script src="js/admin.js?v=20261206p"></script>
+  <script src="js/config.js?v=20261206q"></script>
+  <script src="js/pricing-data.js?v=20261206q"></script>
+  <script src="js/qrcode-gen.js?v=20261206q"></script>
+  <script src="js/admin.js?v=20261206q"></script>
 </body>
 </html>

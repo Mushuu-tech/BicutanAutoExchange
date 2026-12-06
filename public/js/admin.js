@@ -33,6 +33,8 @@
   const state = {
     selectedLoginRole: "owner",
     authenticatedRole: null, // "owner" | "staff"
+    authenticatedName: "",
+    authenticatedStaffId: null,
     authToken: null,
     activeView: "overview",
     apiAvailable: false,
@@ -41,6 +43,7 @@
     feedbacks: [],
     staffMembers: [],
     staffPayouts: [],
+    activeStaffSessions: [],
     gallery: { beforeAfter: [], showcase: [] },
     walkinSelectedIds: new Set(),
     walkinPanelQty: {},
@@ -431,8 +434,10 @@
   // =========================================================================
   // Auth & Navigation
   // =========================================================================
-  function enterDashboard(role, token) {
+  function enterDashboard(role, token, userMeta) {
     state.authenticatedRole = role;
+    state.authenticatedName = (userMeta && userMeta.staffName) || (role === "owner" ? "Owner / Admin" : "Counter Staff");
+    state.authenticatedStaffId = (userMeta && userMeta.staffId) || null;
     if (token) {
       state.authToken = token;
       sessionStorage.setItem(SESSION_TOKEN_KEY, token);
@@ -442,7 +447,9 @@
     document.getElementById("loginScreen").style.display = "none";
     document.getElementById("dashboardShell").style.display = "grid";
     document.getElementById("activeRoleText").textContent =
-      role === "owner" ? "Owner / Admin (Full Access)" : "Staff / Cashier Mode";
+      role === "owner"
+        ? "Owner / Admin (Full Access)"
+        : `${state.authenticatedName} (Staff)`;
 
     // Toggle owner-only delete columns & owner-only navigation visibility
     document.querySelectorAll(".owner-only-col, .owner-only-nav").forEach((el) => {
@@ -823,6 +830,7 @@
               <strong>${escapeHtml(b.customerName)}</strong>
               <div style="font-size:0.76rem; color: var(--text-secondary);">${escapeHtml(b.vehicleSizeLabel)}${b.vehicleModel ? " • " + escapeHtml(b.vehicleModel) : ""}</div>
               ${b.serviceLocation === "Home Service" && b.serviceAddress ? `<div style="font-size:0.74rem; color:var(--tone-blue); margin-top:3px;">Address: ${escapeHtml(b.serviceAddress)}</div>` : ""}
+              ${b.handledBy ? `<div class="handled-by-tag">Handled by: ${escapeHtml(b.handledBy)}</div>` : ""}
             </td>
             <td>
               <div class="price-cell-admin">
@@ -936,6 +944,7 @@
               <div style="font-size:0.78rem; color:var(--text-muted);">${escapeHtml(b.customerPhone || "Walk-In")}</div>
               <div style="font-size:0.78rem; color: var(--text-secondary);">${escapeHtml(b.vehicleSizeLabel)}${b.vehicleModel ? " • " + escapeHtml(b.vehicleModel) : ""}</div>
               ${isHome && b.serviceAddress ? `<div style="font-size:0.75rem; color:var(--tone-blue); margin-top:4px;">Address: ${escapeHtml(b.serviceAddress)}${b.serviceLandmark ? ` (${escapeHtml(b.serviceLandmark)})` : ""}</div>` : ""}
+              ${b.handledBy ? `<div class="handled-by-tag">Handled by: ${escapeHtml(b.handledBy)}</div>` : ""}
             </td>
             <td style="max-width:250px;">
               <div>${servicesText}</div>
@@ -1397,6 +1406,7 @@
           const data = await res.json();
           state.staffMembers = Array.isArray(data.members) ? data.members : [];
           state.staffPayouts = Array.isArray(data.payouts) ? data.payouts : [];
+          state.activeStaffSessions = Array.isArray(data.activeSessions) ? data.activeSessions : [];
           writeLocalStaffStore({ members: state.staffMembers, payouts: state.staffPayouts });
           return;
         }
@@ -1455,8 +1465,8 @@
     const payouts = state.staffPayouts || [];
 
     const activeMembers = members.filter((m) => m.status !== "Inactive");
-    const dailyCount = activeMembers.filter((m) => m.payType !== "Per Week").length;
-    const weeklyCount = activeMembers.filter((m) => m.payType === "Per Week").length;
+    const onlineIds = new Set((state.activeStaffSessions || []).map((s) => s.staffId).filter(Boolean));
+    const onlineCount = activeMembers.filter((m) => onlineIds.has(m.id)).length;
     const paidTotal = payouts
       .filter((p) => p.paymentStatus === "Paid")
       .reduce((s, p) => s + Number(p.netPay || 0), 0);
@@ -1470,7 +1480,7 @@
       kpisEl.innerHTML = `
         <div class="kpi-card">
           <div class="kpi-val">${activeMembers.length}</div>
-          <div class="kpi-label">Active Crew (${dailyCount} Daily • ${weeklyCount} Weekly)</div>
+          <div class="kpi-label">Active Crew (${onlineCount} Online Now)</div>
         </div>
         <div class="kpi-card">
           <div class="kpi-val" style="color: var(--tone-green);">${formatPeso(paidTotal)}</div>
@@ -1497,12 +1507,17 @@
         rosterBody.innerHTML = filteredMembers
           .map((m) => {
             const isWeekly = m.payType === "Per Week";
+            const isOnline = onlineIds.has(m.id);
+            const handledCount = state.bookings.filter(
+              (b) => b.handledById === m.id || (b.handledBy && b.handledBy === m.name)
+            ).length;
             return `
               <tr>
                 <td>
                   <strong>${escapeHtml(m.name)}</strong>
                   <div style="font-size:0.76rem; color:var(--text-secondary);">${escapeHtml(m.role)}</div>
                   ${m.phone ? `<div style="font-size:0.72rem; color:var(--text-muted);">${escapeHtml(m.phone)}</div>` : ""}
+                  <div class="staff-code-pill">${m.accessCode ? `Code: ${escapeHtml(m.accessCode)}` : "No Login Code"}</div>
                 </td>
                 <td>
                   <div style="display:flex; flex-direction:column; gap:4px; align-items:flex-start;">
@@ -1511,7 +1526,14 @@
                   </div>
                 </td>
                 <td>
-                  <span class="status-badge ${m.status === "Inactive" ? "status-cancelled" : "status-completed"}">${escapeHtml(m.status || "Active")}</span>
+                  <div style="display:flex; flex-direction:column; gap:5px; align-items:flex-start;">
+                    ${
+                      isOnline
+                        ? `<span class="staff-online-pill"><span class="pulse-dot" style="width:6px; height:6px;"></span>Online Now</span>`
+                        : `<span class="status-badge ${m.status === "Inactive" ? "status-cancelled" : "status-completed"}">${escapeHtml(m.status || "Active")}</span>`
+                    }
+                    <div style="font-size:0.72rem; color:var(--text-muted); font-weight:600;">${handledCount} ${handledCount === 1 ? "customer" : "customers"} handled</div>
+                  </div>
                 </td>
                 <td>
                   <div style="display:flex; gap:6px; flex-wrap:wrap;">
@@ -2438,7 +2460,7 @@
       showToast("No bookings to export.");
       return;
     }
-    const headers = ["Ref Code", "Date", "Time Slot", "Service Location", "Home Address", "Customer Name", "Phone", "Vehicle Size", "Model/Plate", "Services", "Estimated Total (PHP)", "Payment Status", "Payment Method", "Status", "Notes"];
+    const headers = ["Ref Code", "Date", "Time Slot", "Service Location", "Home Address", "Customer Name", "Phone", "Vehicle Size", "Model/Plate", "Services", "Estimated Total (PHP)", "Payment Status", "Payment Method", "Status", "Handled By", "Notes"];
     const escapeCsv = (val) => `"${String(val ?? "").replace(/"/g, '""')}"`;
     const csvLines = [
       headers.map(escapeCsv).join(","),
@@ -2462,6 +2484,7 @@
           b.paymentStatus === "Paid" ? "Paid" : "Unpaid",
           b.paymentMethod || "",
           b.status,
+          b.handledBy || "",
           b.notes
         ]
           .map(escapeCsv)
@@ -2523,7 +2546,7 @@
           return;
         }
         document.getElementById("portalPinInput").value = "";
-        enterDashboard(data.role, data.token);
+        enterDashboard(data.role, data.token, data);
       } catch {
         err.textContent = "Could not connect to server. Please make sure the server is running.";
       } finally {
@@ -2637,6 +2660,7 @@
       document.getElementById("staffPhoneInput").value = member ? member.phone || "" : "";
       document.getElementById("staffPayTypeInput").value = member && member.payType === "Per Week" ? "Per Week" : "Per Day";
       document.getElementById("staffRateInput").value = member ? member.rate : 600;
+      document.getElementById("staffAccessCodeInput").value = member ? member.accessCode || "" : "";
       document.getElementById("staffStatusInput").value = member && member.status === "Inactive" ? "Inactive" : "Active";
       document.getElementById("staffMemberModal").classList.add("open");
     }
@@ -2666,6 +2690,7 @@
         name: document.getElementById("staffNameInput").value.trim(),
         role: document.getElementById("staffRoleInput").value.trim(),
         phone: document.getElementById("staffPhoneInput").value.trim(),
+        accessCode: document.getElementById("staffAccessCodeInput").value.trim(),
         payType: document.getElementById("staffPayTypeInput").value === "Per Week" ? "Per Week" : "Per Day",
         rate: Math.max(0, Math.round(Number(document.getElementById("staffRateInput").value || 0))),
         status: document.getElementById("staffStatusInput").value === "Inactive" ? "Inactive" : "Active"
@@ -2678,12 +2703,15 @@
           headers: authHeaders({ "Content-Type": "application/json" }),
           body: JSON.stringify(payload)
         });
-        if (res.ok) {
-          const data = await res.json();
-          if (data.store) {
-            state.staffMembers = data.store.members || [];
-            state.staffPayouts = data.store.payouts || [];
-          }
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          showToast(data.error || "Could not save staff member.");
+          return;
+        }
+        if (data.store) {
+          state.staffMembers = data.store.members || [];
+          state.staffPayouts = data.store.payouts || [];
+          state.activeStaffSessions = data.store.activeSessions || [];
         }
       } else {
         if (editId) {
@@ -2928,18 +2956,23 @@
       const patchPayload = { paymentStatus, paymentMethod };
       if (alsoComplete) patchPayload.status = "Completed";
 
-      await patchBookingRecord(ref, patchPayload);
+      const res = await patchBookingRecord(ref, patchPayload);
       const item = state.bookings.find((b) => b.refCode === ref);
       if (item) {
         item.paymentStatus = paymentStatus;
         item.paymentMethod = paymentMethod;
         if (paymentStatus === "Paid") item.paidAt = new Date().toISOString();
         if (alsoComplete) item.status = "Completed";
+        if (res && res.booking && res.booking.handledBy) {
+          item.handledBy = res.booking.handledBy;
+          item.handledById = res.booking.handledById;
+        }
       }
       document.getElementById("paymentModal").classList.remove("open");
       renderOverview();
       renderBookingsTable();
       renderAnalyticsView();
+      renderStaffPayrollView();
       showToast(
         paymentStatus === "Paid"
           ? `${ref} marked Paid (${paymentMethod})${alsoComplete ? " & Completed" : ""}!`
@@ -3092,13 +3125,18 @@
       const item = state.bookings.find((b) => b.refCode === ref);
       if (item) {
         item.status = nextStatus;
-        if (result && result.booking && result.booking.smsNotified) {
-          item.smsNotified = true;
+        if (result && result.booking) {
+          if (result.booking.smsNotified) item.smsNotified = true;
+          if (result.booking.handledBy) {
+            item.handledBy = result.booking.handledBy;
+            item.handledById = result.booking.handledById;
+          }
         }
       }
       renderOverview();
       renderBookingsTable();
       renderAnalyticsView();
+      renderStaffPayrollView();
 
       if (nextStatus === "Ready" && item) {
         if (result && result.smsResult && result.smsResult.sent) {
@@ -3496,7 +3534,7 @@
         if (res.ok) {
           const data = await res.json();
           if (data && data.authenticated) {
-            enterDashboard(data.role, savedToken);
+            enterDashboard(data.role, savedToken, data);
             return;
           }
         }

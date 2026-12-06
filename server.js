@@ -91,6 +91,8 @@ function ensureDataStore() {
         ],
         estimatedTotal: 650,
         status: "In Bay",
+        handledBy: "Jayson Mendoza",
+        handledById: "STF-102",
         paymentStatus: "Unpaid",
         paymentMethod: "",
         paidAt: null,
@@ -145,6 +147,8 @@ function ensureDataStore() {
         ],
         estimatedTotal: 1700,
         status: "Ready",
+        handledBy: "Marco Reyes",
+        handledById: "STF-101",
         smsNotified: true,
         smsNotifiedAt: nowIso,
         paymentStatus: "Unpaid",
@@ -174,6 +178,8 @@ function ensureDataStore() {
         estimatedTotal: 14500,
         priceAdjusted: true,
         status: "In Bay",
+        handledBy: "Marco Reyes",
+        handledById: "STF-101",
         paymentStatus: "Paid",
         paymentMethod: "GCash",
         paidAt: nowIso,
@@ -200,6 +206,8 @@ function ensureDataStore() {
         ],
         estimatedTotal: 130,
         status: "Completed",
+        handledBy: "Carlo Bautista",
+        handledById: "STF-103",
         paymentStatus: "Paid",
         paymentMethod: "Cash",
         paidAt: nowIso,
@@ -252,6 +260,8 @@ function ensureDataStore() {
         ],
         estimatedTotal: 150,
         status: "Completed",
+        handledBy: "Carlo Bautista",
+        handledById: "STF-103",
         paymentStatus: "Paid",
         paymentMethod: "GCash",
         paidAt: nowIso,
@@ -279,6 +289,8 @@ function ensureDataStore() {
         ],
         estimatedTotal: 2700,
         status: "Completed",
+        handledBy: "Elena Cruz",
+        handledById: "STF-104",
         paymentStatus: "Paid",
         paymentMethod: "Cash",
         paidAt: nowIso,
@@ -427,6 +439,7 @@ function readStaffStore() {
           name: "Marco Reyes",
           role: "Lead Detailer",
           phone: "0917 440 8121",
+          accessCode: "2011",
           payType: "Per Week",
           rate: 4500,
           status: "Active",
@@ -437,6 +450,7 @@ function readStaffStore() {
           name: "Jayson Mendoza",
           role: "Senior Carwash Technician",
           phone: "0918 612 3094",
+          accessCode: "2022",
           payType: "Per Day",
           rate: 650,
           status: "Active",
@@ -447,6 +461,7 @@ function readStaffStore() {
           name: "Carlo Bautista",
           role: "Carwash & Moto Specialist",
           phone: "0995 218 7743",
+          accessCode: "2033",
           payType: "Per Day",
           rate: 600,
           status: "Active",
@@ -457,6 +472,7 @@ function readStaffStore() {
           name: "Elena Cruz",
           role: "Counter Cashier & Dispatcher",
           phone: "0917 903 5512",
+          accessCode: "2044",
           payType: "Per Week",
           rate: 4200,
           status: "Active",
@@ -668,6 +684,34 @@ function timingSafeEqualStr(a, b) {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
+function revokeStaffSessions(staffId) {
+  if (!staffId) return;
+  for (const [tok, sess] of ACTIVE_SESSIONS.entries()) {
+    if (sess.staffId === staffId) ACTIVE_SESSIONS.delete(tok);
+  }
+}
+
+function listActiveStaffSessions() {
+  const now = Date.now();
+  const list = [];
+  for (const [tok, sess] of ACTIVE_SESSIONS.entries()) {
+    if (now - sess.createdAt > 24 * 60 * 60 * 1000) {
+      ACTIVE_SESSIONS.delete(tok);
+      continue;
+    }
+    if (sess.role === "staff") {
+      list.push({
+        staffId: sess.staffId || "",
+        staffName: sess.staffName || "Counter Staff",
+        staffRole: sess.staffRole || "Staff",
+        loginAt: new Date(sess.createdAt).toISOString(),
+        lastSeenAt: new Date(sess.lastSeenAt || sess.createdAt).toISOString()
+      });
+    }
+  }
+  return list;
+}
+
 function getSessionFromReq(req) {
   const auth = String(req.headers.authorization || "");
   const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
@@ -679,6 +723,7 @@ function getSessionFromReq(req) {
     ACTIVE_SESSIONS.delete(token);
     return null;
   }
+  session.lastSeenAt = Date.now();
   return session;
 }
 
@@ -865,12 +910,32 @@ const server = http.createServer(async (req, res) => {
 
       let valid = false;
       let grantedRole = role;
+      let staffId = null;
+      let staffName = "Owner / Admin";
+      let staffRole = "Owner / Admin";
+
       if (role === "owner" && timingSafeEqualStr(pin, OWNER_PIN)) {
         valid = true;
         grantedRole = "owner";
-      } else if (role === "staff" && (timingSafeEqualStr(pin, STAFF_PIN) || timingSafeEqualStr(pin, OWNER_PIN))) {
-        valid = true;
-        grantedRole = "staff";
+      } else if (role === "staff") {
+        // 1. Check individual Active staff access codes configured by Owner
+        const store = readStaffStore();
+        const matchedMember = (store.members || []).find(
+          (m) => m.status !== "Inactive" && m.accessCode && timingSafeEqualStr(pin, String(m.accessCode).trim())
+        );
+        if (matchedMember) {
+          valid = true;
+          grantedRole = "staff";
+          staffId = matchedMember.id;
+          staffName = matchedMember.name;
+          staffRole = matchedMember.role || "Staff";
+        } else if (timingSafeEqualStr(pin, STAFF_PIN) || timingSafeEqualStr(pin, OWNER_PIN)) {
+          valid = true;
+          grantedRole = "staff";
+          staffId = null;
+          staffName = "Counter Staff";
+          staffRole = "Staff / Cashier";
+        }
       }
 
       if (!valid) {
@@ -880,13 +945,21 @@ const server = http.createServer(async (req, res) => {
           attempt.count = 0;
         }
         LOGIN_ATTEMPTS.set(clientIp, attempt);
-        return sendJson(res, 401, { error: "Invalid PIN for the selected role." });
+        return sendJson(res, 401, { error: "Invalid PIN / Staff Code for the selected role." });
       }
 
       LOGIN_ATTEMPTS.delete(clientIp);
       const token = crypto.randomBytes(24).toString("hex");
-      ACTIVE_SESSIONS.set(token, { role: grantedRole, createdAt: Date.now() });
-      return sendJson(res, 200, { ok: true, role: grantedRole, token });
+      const nowMs = Date.now();
+      ACTIVE_SESSIONS.set(token, {
+        role: grantedRole,
+        staffId,
+        staffName,
+        staffRole,
+        createdAt: nowMs,
+        lastSeenAt: nowMs
+      });
+      return sendJson(res, 200, { ok: true, role: grantedRole, staffId, staffName, staffRole, token });
     } catch (err) {
       return sendJson(res, 400, { error: err.message });
     }
@@ -895,7 +968,13 @@ const server = http.createServer(async (req, res) => {
   if (req.method === "GET" && pathname === "/api/auth/me") {
     const session = getSessionFromReq(req);
     if (!session) return sendJson(res, 401, { authenticated: false });
-    return sendJson(res, 200, { authenticated: true, role: session.role });
+    return sendJson(res, 200, {
+      authenticated: true,
+      role: session.role,
+      staffId: session.staffId || null,
+      staffName: session.staffName || (session.role === "owner" ? "Owner / Admin" : "Counter Staff"),
+      staffRole: session.staffRole || ""
+    });
   }
 
   if (req.method === "POST" && pathname === "/api/auth/logout") {
@@ -1020,6 +1099,9 @@ const server = http.createServer(async (req, res) => {
         services: Array.isArray(body.services) ? body.services : [],
         estimatedTotal: Number(body.estimatedTotal || 0),
         status: String(body.status || "Pending"),
+        handledBy: isStaffEntry ? session.staffName || "Owner / Admin" : "",
+        handledById: isStaffEntry ? session.staffId || "owner" : "",
+        handledAt: isStaffEntry ? new Date().toISOString() : null,
         paymentStatus,
         paymentMethod,
         paidAt: paymentStatus === "Paid" ? new Date().toISOString() : null,
@@ -1035,7 +1117,8 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method === "PATCH" && pathname.startsWith("/api/bookings/")) {
-    if (!requireAuth(req, res, "staff")) return;
+    const session = requireAuth(req, res, "staff");
+    if (!session) return;
     const refCode = decodeURIComponent(pathname.replace("/api/bookings/", ""));
     try {
       const body = await parseBody(req);
@@ -1045,6 +1128,21 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 404, { error: "Booking not found" });
       }
       const prevStatus = target.status;
+      const actorName = session.staffName || (session.role === "owner" ? "Owner / Admin" : "Counter Staff");
+      const actorId = session.staffId || (session.role === "owner" ? "owner" : "");
+      target.handledBy = actorName;
+      target.handledById = actorId;
+      target.handledAt = new Date().toISOString();
+      if (!Array.isArray(target.handledLog)) target.handledLog = [];
+      const actions = [];
+      if (body.status && body.status !== prevStatus) actions.push(`Status → ${body.status}`);
+      if (body.paymentStatus !== undefined) actions.push(body.paymentStatus === "Paid" ? `Paid (${body.paymentMethod || "Cash"})` : "Marked Unpaid");
+      if (body.estimatedTotal !== undefined) actions.push(`Adjusted ₱${Math.round(Number(body.estimatedTotal))}`);
+      if (body.smsNotified) actions.push("SMS Sent");
+      if (actions.length) {
+        target.handledLog.unshift({ by: actorName, staffId: actorId, action: actions.join(", "), at: target.handledAt });
+        target.handledLog = target.handledLog.slice(0, 8);
+      }
       if (body.status) target.status = String(body.status);
       if (body.notes !== undefined) target.notes = String(body.notes);
       if (body.estimatedTotal !== undefined && Number.isFinite(Number(body.estimatedTotal)) && Number(body.estimatedTotal) >= 0) {
@@ -1104,7 +1202,8 @@ const server = http.createServer(async (req, res) => {
   // ==================== STAFF RECORDS & SALARY PAYROLL API (OWNER ONLY) ====================
   if (req.method === "GET" && pathname === "/api/staff") {
     if (!requireAuth(req, res, "owner")) return;
-    return sendJson(res, 200, readStaffStore());
+    const store = readStaffStore();
+    return sendJson(res, 200, { ...store, activeSessions: listActiveStaffSessions() });
   }
 
   if (req.method === "POST" && pathname === "/api/staff") {
@@ -1113,17 +1212,30 @@ const server = http.createServer(async (req, res) => {
       const body = await parseBody(req);
       const name = String(body.name || "").trim();
       const role = String(body.role || "").trim();
+      const accessCode = String(body.accessCode || "").trim();
       const payType = body.payType === "Per Week" ? "Per Week" : "Per Day";
       const rate = Math.max(0, Math.round(Number(body.rate || 0)));
       if (!name || !role) {
         return sendJson(res, 400, { error: "Staff name and role are required." });
       }
       const store = readStaffStore();
+      if (accessCode) {
+        if (accessCode.length < 4 || accessCode.length > 12) {
+          return sendJson(res, 400, { error: "Staff Login Code must be 4 to 12 characters." });
+        }
+        if (timingSafeEqualStr(accessCode, OWNER_PIN)) {
+          return sendJson(res, 400, { error: "Staff Code cannot be the same as the Owner PIN." });
+        }
+        if (store.members.some((m) => m.accessCode && String(m.accessCode).trim() === accessCode)) {
+          return sendJson(res, 409, { error: "That Staff Login Code is already assigned to another staff member." });
+        }
+      }
       const member = {
         id: `STF-${Date.now().toString().slice(-5)}-${Math.floor(10 + Math.random() * 89)}`,
         name,
         role,
         phone: String(body.phone || "").trim(),
+        accessCode,
         payType,
         rate,
         status: body.status === "Inactive" ? "Inactive" : "Active",
@@ -1131,7 +1243,7 @@ const server = http.createServer(async (req, res) => {
       };
       store.members.unshift(member);
       writeStaffStore(store);
-      return sendJson(res, 201, { member, store });
+      return sendJson(res, 201, { member, store: { ...store, activeSessions: listActiveStaffSessions() } });
     } catch (err) {
       return sendJson(res, 400, { error: err.message });
     }
@@ -1145,6 +1257,24 @@ const server = http.createServer(async (req, res) => {
       const store = readStaffStore();
       const target = store.members.find((m) => m.id === id);
       if (!target) return sendJson(res, 404, { error: "Staff member not found." });
+      if (body.accessCode !== undefined) {
+        const nextCode = String(body.accessCode || "").trim();
+        if (nextCode) {
+          if (nextCode.length < 4 || nextCode.length > 12) {
+            return sendJson(res, 400, { error: "Staff Login Code must be 4 to 12 characters." });
+          }
+          if (timingSafeEqualStr(nextCode, OWNER_PIN)) {
+            return sendJson(res, 400, { error: "Staff Code cannot be the same as the Owner PIN." });
+          }
+          if (store.members.some((m) => m.id !== id && m.accessCode && String(m.accessCode).trim() === nextCode)) {
+            return sendJson(res, 409, { error: "That Staff Login Code is already assigned to another staff member." });
+          }
+        }
+        if (nextCode !== String(target.accessCode || "")) {
+          target.accessCode = nextCode;
+          revokeStaffSessions(id);
+        }
+      }
       if (body.name !== undefined && String(body.name).trim()) target.name = String(body.name).trim();
       if (body.role !== undefined && String(body.role).trim()) target.role = String(body.role).trim();
       if (body.phone !== undefined) target.phone = String(body.phone).trim();
@@ -1152,9 +1282,12 @@ const server = http.createServer(async (req, res) => {
       if (body.rate !== undefined && Number.isFinite(Number(body.rate))) {
         target.rate = Math.max(0, Math.round(Number(body.rate)));
       }
-      if (body.status !== undefined) target.status = body.status === "Inactive" ? "Inactive" : "Active";
+      if (body.status !== undefined) {
+        target.status = body.status === "Inactive" ? "Inactive" : "Active";
+        if (target.status === "Inactive") revokeStaffSessions(id);
+      }
       writeStaffStore(store);
-      return sendJson(res, 200, { member: target, store });
+      return sendJson(res, 200, { member: target, store: { ...store, activeSessions: listActiveStaffSessions() } });
     } catch (err) {
       return sendJson(res, 400, { error: err.message });
     }
@@ -1167,8 +1300,9 @@ const server = http.createServer(async (req, res) => {
     const before = store.members.length;
     store.members = store.members.filter((m) => m.id !== id);
     if (store.members.length === before) return sendJson(res, 404, { error: "Staff member not found." });
+    revokeStaffSessions(id);
     writeStaffStore(store);
-    return sendJson(res, 200, { deleted: true, id, store });
+    return sendJson(res, 200, { deleted: true, id, store: { ...store, activeSessions: listActiveStaffSessions() } });
   }
 
   if (req.method === "POST" && pathname === "/api/payroll") {
